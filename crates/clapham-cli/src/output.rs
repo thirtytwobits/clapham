@@ -37,7 +37,7 @@ pub fn write_refusal(refusal: &Refusal, mut stderr: impl Write) -> u8 {
 type Renderer = dyn Fn(&Operation, &Value, bool) -> String + Send + Sync;
 
 #[derive(Clone, Default)]
-pub(crate) struct Renderers(BTreeMap<String, Arc<Renderer>>);
+pub(crate) struct Renderers(pub(crate) BTreeMap<String, Arc<Renderer>>);
 
 impl fmt::Debug for Renderers {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -53,7 +53,7 @@ impl Cli {
     where
         F: Fn(&Operation, &Value, bool) -> String + Send + Sync + 'static,
     {
-        if self.set.get(name).is_none() {
+        if self.descriptor(name).is_none() {
             return Err(configuration("a renderer must name a composed operation"));
         }
         self.renderers.0.insert(name.into(), Arc::new(renderer));

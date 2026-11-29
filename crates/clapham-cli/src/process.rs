@@ -77,10 +77,8 @@ impl Cli {
         };
         let presentation = Arc::new(Presentation {
             operation: self
-                .set
-                .get(&invocation.name)
-                .expect("the parser selected a composed operation")
-                .descriptor()
+                .descriptor(&invocation.name)
+                .expect("the parser selected an operation of this command line")
                 .clone(),
             options: invocation.output,
             terminal,

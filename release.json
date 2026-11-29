@@ -69,6 +69,7 @@
         "src/operation.rs",
         "src/policy.rs",
         "src/refusal.rs",
+        "src/resolution.rs",
         "src/revision.rs",
         "src/schema.rs",
         "src/selection.rs",
@@ -79,7 +80,8 @@
         "tests/composition.rs",
         "tests/configuration.rs",
         "tests/contract.rs",
-        "tests/fixtures/revision-v1.json"
+        "tests/fixtures/revision-v1.json",
+        "tests/resolution.rs"
       ]
     },
     "clapham-cli": {
@@ -101,6 +103,7 @@
         "src/settings.rs",
         "src/tree.rs",
         "tests/execution.rs",
+        "tests/remote.rs",
         "tests/tree.rs"
       ]
     },
@@ -164,6 +167,7 @@
         "tests/contracts.rs",
         "tests/http.rs",
         "tests/records.rs",
+        "tests/resolve.rs",
         "tests/rmcp_facts.rs",
         "tests/support/clock.rs",
         "tests/support/mod.rs"

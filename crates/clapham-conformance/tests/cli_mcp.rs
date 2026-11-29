@@ -258,6 +258,43 @@ async fn the_cli_discovers_a_selection_that_does_not_expose_describe() {
     discovers_the_selection(backend).await;
 }
 
+async fn resolves_as_the_catalogue_does(backend: McpBackend) {
+    let catalogue = backend.catalogue().await.unwrap();
+    for path in [
+        &["items", "null", "--flag"][..],
+        &["items", "admin"],
+        &["items"],
+        &["clapham", "describe"],
+        &["missing"],
+        &[],
+    ] {
+        let path: Vec<String> = path.iter().map(|segment| (*segment).to_owned()).collect();
+        assert_eq!(
+            backend.resolve(path.clone()).await.unwrap(),
+            clapham::Resolution::from_catalogue(catalogue.clone(), &path),
+            "{path:?}"
+        );
+    }
+    let cli = clapham_cli::Cli::connect("items", backend, Bounds::default())
+        .await
+        .unwrap();
+    let invocation = cli
+        .parse_from(["items", "items", "null"], std::io::empty())
+        .await
+        .unwrap();
+    assert_eq!(invocation.name, "items.null");
+}
+
+#[tokio::test]
+async fn a_daemon_resolves_a_command_as_its_catalogue_does_over_http_and_stdio() {
+    let (set, _) = set();
+    let (backend, task) = over_http(set.clone()).await;
+    resolves_as_the_catalogue_does(backend).await;
+    task.abort();
+    let (backend, _task) = over_stdio(set).await;
+    resolves_as_the_catalogue_does(backend).await;
+}
+
 async fn refuses_missing_scopes(backend: McpBackend) {
     let refusal = call(&backend, "items.admin", false).await.unwrap_err();
     assert_eq!(

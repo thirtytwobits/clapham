@@ -1,13 +1,16 @@
 //! Deterministic connection, cancellation and byte-boundary coverage.
 
-use std::sync::Arc;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use clapham::{
     Bounds, Call, ComposeOptions, Contribution, OAuthContext, Operation, Outcome, compose,
     compose_with_options,
 };
 use clapham_conformance::{ListsGate, ListsHandle};
-use clapham_mcp_server::{CATALOGUE_EXTENSION, Server};
+use clapham_mcp_server::{CATALOGUE_EXTENSION, RESOLVE_EXTENSION, Server};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 
@@ -715,4 +718,271 @@ fn oauth_context(subject: impl Into<String>, scopes: &[&str]) -> clapham::OAuthC
         subject,
         scopes.iter().copied(),
     )
+}
+
+/// Probe operations with long descriptions, so a small message bound forces several pages,
+/// under a gate that records each operation it is asked about and denies those in `denied`.
+fn counted(
+    names: &[String],
+    bounds: Bounds,
+    denied: Arc<Mutex<Vec<String>>>,
+) -> (clapham::ComposedSet, Arc<Mutex<Vec<String>>>) {
+    let mut contribution = Contribution::new("probe");
+    for name in names {
+        let mut op = descriptor(name);
+        op.description = "x".repeat(3000);
+        contribution =
+            contribution.operation(op, |_: Call| async { Ok(Outcome::new(json!(null))) });
+    }
+    let checked = Arc::new(Mutex::new(Vec::new()));
+    let seen = checked.clone();
+    let set = compose_with_options(
+        [contribution],
+        bounds,
+        ComposeOptions {
+            gate: Arc::new(move |_: &OAuthContext, op: &Operation| {
+                if op.name.as_str() != "clapham.describe" {
+                    seen.lock().unwrap().push(op.name.to_string());
+                }
+                if denied.lock().unwrap().contains(&op.name.to_string()) {
+                    clapham::Admission::Deny
+                } else {
+                    clapham::Admission::Allow
+                }
+            }),
+            ..ComposeOptions::default()
+        },
+    )
+    .unwrap();
+    (set, checked)
+}
+
+fn small() -> Bounds {
+    Bounds {
+        message_bytes: 8192,
+        schema_bytes: 8192,
+        ..Bounds::default()
+    }
+}
+
+fn probes(count: usize) -> Vec<String> {
+    (0..count)
+        .map(|index| format!("probe.get{index:02}"))
+        .collect()
+}
+
+/// Every page of `method`, from a first request with `params`.
+async fn pages(wire: &mut Wire, method: &str, params: Value, key: &str) -> (Vec<Value>, usize) {
+    let mut items = Vec::new();
+    let mut cursor: Option<Value> = None;
+    let mut pages = 0;
+    loop {
+        pages += 1;
+        let request = match &cursor {
+            None => params.clone(),
+            Some(cursor) => json!({"cursor":cursor}),
+        };
+        let page = wire.result(pages as u64, method, request).await;
+        items.extend(page[key].as_array().unwrap().iter().cloned());
+        cursor = page.get("nextCursor").cloned();
+        if cursor.is_none() {
+            return (items, pages);
+        }
+    }
+}
+
+#[tokio::test]
+async fn discovery_declares_capabilities_without_describing_every_operation() {
+    let (set, checked) = counted(&probes(50), Bounds::default(), Default::default());
+    let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+    let discovered = wire.result(1, "server/discover", json!({})).await;
+    let extensions = &discovered["capabilities"]["extensions"];
+    assert!(
+        extensions.get(CATALOGUE_EXTENSION).is_some(),
+        "{discovered}"
+    );
+    assert!(extensions.get(RESOLVE_EXTENSION).is_some(), "{discovered}");
+    assert!(discovered["capabilities"].get("tools").is_some());
+    assert!(
+        checked.lock().unwrap().len() <= 1,
+        "{:?}",
+        checked.lock().unwrap()
+    );
+    // A connection that only discovered ends without initialising; drop it.
+    drop(wire);
+}
+
+#[tokio::test]
+async fn a_paged_catalogue_consults_the_gate_once_per_operation() {
+    for (method, key) in [(CATALOGUE_EXTENSION, "operations"), ("tools/list", "tools")] {
+        let (set, checked) = counted(&probes(12), small(), Default::default());
+        let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+        let (items, pages) = pages(&mut wire, method, json!({}), key).await;
+        assert!(pages > 2, "{method}: {pages} pages");
+        assert_eq!(items.len(), 14, "{method}");
+        let mut seen = checked.lock().unwrap().clone();
+        let total = seen.len();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), total, "{method}: {:?}", checked.lock().unwrap());
+        wire.close().await;
+    }
+}
+
+#[tokio::test]
+async fn a_gate_change_between_pages_repeats_no_operation_and_skips_no_admitted_one() {
+    let denied = Arc::new(Mutex::new(Vec::new()));
+    let (set, _) = counted(&probes(12), small(), denied.clone());
+    let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+    let first = wire.result(1, CATALOGUE_EXTENSION, json!({})).await;
+    let mut names: Vec<String> = first["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|op| op["name"].as_str().unwrap().to_owned())
+        .collect();
+    // Deny an operation that the first page did not reach.
+    denied.lock().unwrap().push("probe.get11".into());
+    let mut cursor = first["nextCursor"].clone();
+    let mut id = 2;
+    while !cursor.is_null() {
+        let page = wire
+            .result(id, CATALOGUE_EXTENSION, json!({"cursor":cursor}))
+            .await;
+        names.extend(
+            page["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|op| op["name"].as_str().unwrap().to_owned()),
+        );
+        cursor = page.get("nextCursor").cloned().unwrap_or(Value::Null);
+        id += 1;
+    }
+    let mut expected: Vec<String> = ["clapham.describe", "clapham.version"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(probes(11))
+        .collect();
+    expected.sort();
+    assert_eq!(names, expected);
+    wire.close().await;
+}
+
+#[tokio::test]
+async fn a_cursor_from_another_selection_is_stale() {
+    let (set, _) = counted(&probes(12), small(), Default::default());
+    let mut wire = Wire::new(Server::new(set.clone(), auth()).unwrap());
+    let first = wire.result(1, CATALOGUE_EXTENSION, json!({})).await;
+    let cursor = first["nextCursor"].clone();
+    assert!(cursor.is_string());
+    wire.close().await;
+    let mut other = Wire::new(
+        Server::new(set, auth())
+            .unwrap()
+            .select(["probe.get00", "probe.get11"])
+            .unwrap(),
+    );
+    other
+        .send(2, CATALOGUE_EXTENSION, json!({"cursor":cursor}))
+        .await;
+    assert_eq!(other.response().await["error"]["code"], -32602);
+    other.close().await;
+}
+
+#[tokio::test]
+async fn resolve_returns_the_deepest_admitted_node_and_pages_its_children() {
+    let denied = Arc::new(Mutex::new(vec!["probe.get05".to_owned()]));
+    let (set, checked) = counted(&probes(12), small(), denied);
+    let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+    let leaf = wire
+        .result(
+            1,
+            RESOLVE_EXTENSION,
+            json!({"path":["probe","get03","value","--flag"]}),
+        )
+        .await;
+    assert_eq!(leaf["depth"], 2);
+    assert_eq!(leaf["operation"]["name"], "probe.get03");
+    assert_eq!(leaf["children"], json!([]));
+    let hidden = wire
+        .result(2, RESOLVE_EXTENSION, json!({"path":["probe","get05"]}))
+        .await;
+    assert_eq!(hidden["depth"], 1);
+    assert!(hidden.get("operation").is_none());
+    checked.lock().unwrap().clear();
+    let (children, pages) = pages(
+        &mut wire,
+        RESOLVE_EXTENSION,
+        json!({"path":["probe"]}),
+        "children",
+    )
+    .await;
+    assert!(pages > 1);
+    let segments: Vec<_> = children
+        .iter()
+        .map(|child| child["segment"].as_str().unwrap().to_owned())
+        .collect();
+    let expected: Vec<String> = (0..12)
+        .filter(|index| *index != 5)
+        .map(|index| format!("get{index:02}"))
+        .collect();
+    assert_eq!(segments, expected);
+    assert_eq!(children[0]["operation"], true);
+    assert_eq!(children[0]["description"], "x".repeat(3000));
+    let mut seen = checked.lock().unwrap().clone();
+    let total = seen.len();
+    seen.sort();
+    seen.dedup();
+    // Locating the node checks its first admitted operation, which is also its first child;
+    // every other operation is checked once across the pages.
+    assert_eq!(total, seen.len() + 1, "{:?}", checked.lock().unwrap());
+    let root = wire.result(20, RESOLVE_EXTENSION, json!({"path":[]})).await;
+    assert_eq!(root["depth"], 0);
+    let roots: Vec<_> = root["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|child| child["segment"].as_str().unwrap())
+        .collect();
+    assert_eq!(roots, ["clapham", "probe"]);
+    wire.close().await;
+}
+
+#[tokio::test]
+async fn a_denied_describe_refuses_resolve_as_it_refuses_the_catalogue() {
+    let allowed = Arc::new(AtomicBool::new(false));
+    let state = allowed.clone();
+    let set = compose_with_options(
+        [
+            Contribution::new("probe").operation(descriptor("probe.get"), |_: Call| async {
+                Ok(Outcome::new(json!(null)))
+            }),
+        ],
+        Bounds::default(),
+        ComposeOptions {
+            gate: Arc::new(move |_: &OAuthContext, op: &Operation| {
+                if op.name.as_str() == "clapham.describe" && !state.load(Ordering::SeqCst) {
+                    clapham::Admission::Deny
+                } else {
+                    clapham::Admission::Allow
+                }
+            }),
+            ..ComposeOptions::default()
+        },
+    )
+    .unwrap();
+    let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+    wire.send(1, RESOLVE_EXTENSION, json!({"path":["probe"]}))
+        .await;
+    assert_eq!(
+        wire.response().await["error"]["data"]["code"],
+        "not_admitted"
+    );
+    allowed.store(true, Ordering::SeqCst);
+    let resolved = wire
+        .result(2, RESOLVE_EXTENSION, json!({"path":["probe"]}))
+        .await;
+    assert_eq!(resolved["depth"], 1);
+    wire.close().await;
 }

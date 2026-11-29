@@ -9,6 +9,7 @@ use clapham::{Bounds, ComposeOptions};
 use clapham_conformance::{ListsGate, ListsHandle};
 use clapham_mcp_server::{
     ACKNOWLEDGE_REQUEST, CATALOGUE_EXTENSION, HttpServer, RECORDS_EXTENSION, REQUEST_META_KEYS,
+    RESOLVE_EXTENSION,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -110,11 +111,28 @@ async fn mcp_protocol_record_is_current() {
     let refusal_meta_keys: Vec<&String> = refused["_meta"].as_object().unwrap().keys().collect();
     let catalogue = support::result(&server, CATALOGUE_EXTENSION, json!({}), "Bearer human").await;
     let catalogue_keys: Vec<&String> = catalogue.as_object().unwrap().keys().collect();
+    let resolved = support::result(
+        &server,
+        RESOLVE_EXTENSION,
+        json!({"path":["lists","get"]}),
+        "Bearer human",
+    )
+    .await;
+    let resolve_keys: Vec<&String> = resolved.as_object().unwrap().keys().collect();
+    let listed = support::result(
+        &server,
+        RESOLVE_EXTENSION,
+        json!({"path":["lists"]}),
+        "Bearer human",
+    )
+    .await;
+    let child_keys: Vec<&String> = listed["children"][0].as_object().unwrap().keys().collect();
     let record = json!({
         "protocolVersions":discovery["supportedVersions"],
         "extensions":discovery["capabilities"]["extensions"],
         "records":records(&server).await,
         "catalogue":{"method":CATALOGUE_EXTENSION,"params":["cursor"],"result":catalogue_keys},
+        "resolve":{"method":RESOLVE_EXTENSION,"params":["cursor","path"],"result":resolve_keys,"child":child_keys},
         "tools":tools["tools"],
         "resourceTemplates":resources["resourceTemplates"],
         "requestMetaKeys":REQUEST_META_KEYS,

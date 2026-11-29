@@ -88,7 +88,6 @@ where
 pub struct HttpServer {
     set: ComposedSet,
     selection: Selection,
-    discovery: Selection,
     resources: std::collections::BTreeMap<String, String>,
     authenticator: Arc<dyn Authenticator>,
     outstanding: Arc<Semaphore>,
@@ -157,7 +156,6 @@ impl HttpServer {
             authentication_challenge: Some(challenge),
             metadata_path,
             set,
-            discovery: selection.clone(),
             selection,
             resources: Default::default(),
             authenticator: Arc::new(authenticator),
@@ -177,7 +175,8 @@ impl HttpServer {
         Ok(self)
     }
 
-    /// Replace the exposed selection, retaining the internal describe operation.
+    /// Replace the exposed selection. Discovery applies describe's admission whether or
+    /// not the selection exposes it.
     pub fn select<I, S>(mut self, names: I) -> Result<Self, Refusal>
     where
         I: IntoIterator<Item = S>,
@@ -185,12 +184,6 @@ impl HttpServer {
     {
         self.selection = self.set.select(names)?;
         validate_resources(&self.selection, &self.resources)?;
-        self.discovery = self.set.select(
-            self.selection
-                .operations()
-                .map(|op| op.name.as_str())
-                .chain(["clapham.describe"]),
-        )?;
         Ok(self)
     }
 
@@ -393,7 +386,6 @@ impl HttpServer {
         let server = Server {
             set: self.set.clone(),
             selection: self.selection.clone(),
-            discovery: self.discovery.clone(),
             auth,
             resources: self.resources.clone(),
             // The outer HTTP execution permit covers this entire request.

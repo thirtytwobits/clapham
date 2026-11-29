@@ -10,6 +10,7 @@
   },
   "extensions": {
     "io.github.thirtytwobits.clapham/catalogue": {},
+    "io.github.thirtytwobits.clapham/catalogue/resolve": {},
     "io.github.thirtytwobits.clapham/records": {}
   },
   "protocolVersions": [
@@ -44,6 +45,24 @@
     "io.modelcontextprotocol/clientInfo",
     "io.modelcontextprotocol/protocolVersion"
   ],
+  "resolve": {
+    "child": [
+      "description",
+      "group",
+      "operation",
+      "segment"
+    ],
+    "method": "io.github.thirtytwobits.clapham/catalogue/resolve",
+    "params": [
+      "cursor",
+      "path"
+    ],
+    "result": [
+      "children",
+      "depth",
+      "operation"
+    ]
+  },
   "resourceTemplates": [
     {
       "description": "Read one list, including its revision and items.",

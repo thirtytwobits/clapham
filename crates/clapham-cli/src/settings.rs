@@ -176,6 +176,14 @@ impl fmt::Debug for Deadline {
 }
 
 impl Deadline {
+    pub(crate) fn from_fn<F, Fut>(wait: F) -> Self
+    where
+        F: Fn(Duration) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        Self(Arc::new(move |duration| Box::pin(wait(duration))))
+    }
+
     pub(crate) fn wait(&self, duration: Duration) -> Wait {
         (self.0)(duration)
     }
@@ -190,7 +198,7 @@ impl Cli {
         F: Fn(Duration) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.deadline = Deadline(Arc::new(move |duration| Box::pin(wait(duration))));
+        self.deadline = Deadline::from_fn(wait);
         self
     }
 

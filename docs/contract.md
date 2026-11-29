@@ -210,19 +210,30 @@ Describe and MCP discovery list selected, scope-admitted and host-admitted defin
 Named discovery hides unknown, unselected and denied names consistently. Invocation rechecks
 permissions and resource access. Built-in discovery and version consume the same budgets as
 contributed operations. Discovery is bounded, and resource policies are deferred until calls.
+The gate's decision for `clapham.describe` admits or refuses discovery as a whole. A paged read
+consults the gate for each operation once, on the page that holds it.
 
 Evidence: [built-in tests](../crates/clapham/tests/builtins.rs),
 `selection_membership_and_admission_hide_names_with_the_same_unknown_refusal`,
 `discovery_rechecks_changing_gate_state_on_each_request`,
 `discovery_accepts_the_exact_utf8_result_budget_and_refuses_one_byte_less` and
-`version_reports_the_core_and_exact_application_metadata_from_composition`.
+`version_reports_the_core_and_exact_application_metadata_from_composition`;
+[resolution tests](../crates/clapham/tests/resolution.rs),
+`admission_follows_selection_scopes_gate_and_resource_binding`,
+`denying_describe_refuses_discovery` and
+`a_children_read_resumed_after_any_child_neither_repeats_nor_skips_one`;
+[MCP tests](../crates/clapham-conformance/tests/mcp.rs),
+`discovery_declares_capabilities_without_describing_every_operation`,
+`a_paged_catalogue_consults_the_gate_once_per_operation`,
+`a_gate_change_between_pages_repeats_no_operation_and_skips_no_admitted_one` and
+`a_cursor_from_another_selection_is_stale`.
 
 ## C10: Adapters preserve the call boundary
 
 The server-backed CLI derives commands and input binding from admitted descriptors. Against a
-daemon it is Clapham's MCP client, over Streamable HTTP or stdio: it reads the admitted
-catalogue through the catalogue extension, whether or not the daemon's selection exposes
-`clapham.describe`, and sends operation arguments
+daemon it is Clapham's MCP client, over Streamable HTTP or stdio: it resolves the command an
+invocation names through the resolve extension, whether or not the daemon's selection exposes
+`clapham.describe`, compiles only that operation's input schema, and sends operation arguments
 as `tools/call` arguments and a dry run as preview metadata, not authority claims, and
 cancelling closes the call's response stream. A credential the daemon does not accept refuses
 as `mcp_unauthenticated`; the daemon's refusal before dispatch, such as `insufficient_scope`
@@ -241,6 +252,7 @@ Evidence: [CLI tests](../crates/clapham-cli/tests/tree.rs),
 `confirmations_and_dry_runs_are_checked_before_stdin_is_read`;
 [CLI over MCP](../crates/clapham-conformance/tests/cli_mcp.rs),
 `the_cli_discovers_a_selection_that_does_not_expose_describe`,
+`a_daemon_resolves_a_command_as_its_catalogue_does_over_http_and_stdio`,
 `a_scope_refusal_reaches_the_cli_unchanged_over_http_and_stdio`,
 `a_busy_daemons_refusal_reaches_the_cli_unchanged`,
 `a_cli_dry_run_reaches_the_daemon_as_preview_metadata`,
@@ -250,8 +262,12 @@ Evidence: [CLI tests](../crates/clapham-cli/tests/tree.rs),
 `unmapped_credentials_are_refused_before_body_or_gate_or_handler` and
 `concurrent_requests_keep_their_own_authenticated_auths`;
 [MCP tests](../crates/clapham-conformance/tests/mcp.rs),
-`the_catalogue_extension_lists_the_selection_without_exposing_describe` and
-`oversized_refusal_closes_instead_of_changing_its_code`.
+`the_catalogue_extension_lists_the_selection_without_exposing_describe`,
+`resolve_returns_the_deepest_admitted_node_and_pages_its_children` and
+`oversized_refusal_closes_instead_of_changing_its_code`;
+[remote CLI tests](../crates/clapham-cli/tests/remote.rs),
+`connecting_reads_nothing_and_an_invocation_resolves_only_its_command` and
+`an_invocation_compiles_only_the_input_schema_of_the_operation_it_runs`.
 
 ## C11: Remote bindings fence definitions and effects
 

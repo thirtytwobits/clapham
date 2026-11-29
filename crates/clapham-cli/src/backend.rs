@@ -1,13 +1,20 @@
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::{
+    ffi::OsString,
+    future::Future,
+    io::{self, IsTerminal, Read, Write},
+    pin::Pin,
+    sync::Arc,
+};
 
+use clap::Command;
 use clapham::{
-    Bounds, Call, Cancellation, Category, Contribution, Evidence, Operation, Outcome, RecordSink,
-    Refusal, compose,
+    Bounds, CallResult, Cancellation, Category, Evidence, Operation, OperationName, Outcome,
+    RecordSink, Refusal, Resolution,
 };
 use clapham_mcp_client::{McpConfig, McpConnection, McpHttpOptions};
 use serde_json::{Map, Value, json};
 
-use crate::{Cli, Invocation};
+use crate::{Cli, CliError, Invocation, Shell, output, settings, tree};
 
 /// A server response future, independent of the server's transport.
 pub type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Refusal>> + Send + 'a>>;
@@ -16,6 +23,15 @@ pub type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Refusal>> 
 pub trait Backend: Send + Sync + std::fmt::Debug {
     /// Discover the operations visible to this connection's OAuth grant.
     fn catalogue(&self) -> BackendFuture<'_, Vec<Operation>>;
+    /// The deepest node along `path` visible to this connection's OAuth grant, with its
+    /// descriptor when it is an operation and all its children, as
+    /// [`clapham::Discovery::locate`] and [`clapham::Discovery::children`] define them.
+    ///
+    /// The default reads the whole catalogue; a service that resolves a node directly
+    /// lets an invocation's cost stay independent of the catalogue's size.
+    fn resolve(&self, path: Vec<String>) -> BackendFuture<'_, Resolution> {
+        Box::pin(async move { Ok(Resolution::from_catalogue(self.catalogue().await?, &path)) })
+    }
     /// Invoke without accepting caller-supplied identity or scopes.
     fn call(
         &self,
@@ -26,51 +42,256 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
 }
 
 impl Cli {
-    /// Build the CLI from an authenticated server's catalogue.
+    /// A command line for an authenticated server's operations. Connecting reads nothing:
+    /// each invocation resolves only the command its arguments name.
     pub async fn connect(
         name: impl Into<String>,
         backend: impl Backend + 'static,
         bounds: Bounds,
-    ) -> Result<Self, Refusal> {
-        let catalogue = backend.catalogue().await?;
-        let names = catalogue.iter().map(|op| op.name.to_string()).collect();
-        let mut contributions = std::collections::BTreeMap::new();
-        for operation in catalogue {
-            if operation.name.namespace() == Some("clapham") {
-                continue;
-            }
-            let namespace = operation
-                .name
-                .namespace()
-                .ok_or_else(|| crate::configuration("catalogue operation lacks a namespace"))?
-                .to_owned();
-            let contribution = contributions
-                .entry(namespace.clone())
-                .or_insert_with(|| Contribution::new(namespace));
-            contribution.operations.push((
-                operation,
-                Box::new(|_: Call| async {
-                    Err(Refusal::not_dispatched(
-                        "no_backend",
-                        Category::Configuration,
-                        "execution belongs to the authenticated server",
-                    ))
-                }),
-            ));
+    ) -> Result<RemoteCli, Refusal> {
+        let name = name.into();
+        if name.trim().is_empty() {
+            return Err(crate::configuration("the command name is empty"));
         }
-        // Presentation schemas are validated locally. Authority and resource
-        // policies are enforced by the service, never reconstructed from metadata.
-        for contribution in contributions.values_mut() {
-            for (operation, _) in &mut contribution.operations {
-                operation.policies.clear();
-            }
-        }
-        let set = compose(contributions.into_values(), bounds)
-            .map_err(|e| crate::configuration(e.to_string()))?;
-        let mut cli = Self::build(name.into(), set, None, Some(names))?;
-        cli.backend = Some(Arc::new(backend));
-        Ok(cli)
+        Ok(RemoteCli {
+            name,
+            backend: Arc::new(backend),
+            bounds,
+            deadline: settings::Deadline::default(),
+            renderers: output::Renderers::default(),
+        })
     }
+}
+
+/// A command line whose operations an authenticated service describes and runs.
+///
+/// Each invocation reads the node of the service's catalogue its arguments name, builds
+/// commands for the path to that node and compiles the input schema of the operation it
+/// runs. Its cost does not depend on how many operations the service serves. Completions
+/// and [`Self::command`] need every command, so they read the whole catalogue.
+#[derive(Debug, Clone)]
+pub struct RemoteCli {
+    name: String,
+    pub(crate) backend: Arc<dyn Backend>,
+    pub(crate) bounds: Bounds,
+    pub(crate) deadline: settings::Deadline,
+    pub(crate) renderers: output::Renderers,
+}
+
+impl RemoteCli {
+    /// Register a human renderer for one operation, as [`Cli::with_renderer`] does. The
+    /// service may not serve the operation; an invalid name refuses as `cli_configuration`.
+    pub fn with_renderer<F>(mut self, name: &str, renderer: F) -> Result<Self, Refusal>
+    where
+        F: Fn(&Operation, &Value, bool) -> String + Send + Sync + 'static,
+    {
+        name.parse::<OperationName>()
+            .map_err(|_| crate::configuration("a renderer must name an operation"))?;
+        self.renderers.0.insert(name.into(), Arc::new(renderer));
+        Ok(self)
+    }
+
+    /// Use a host's deadline future, as [`Cli::with_deadline`] does.
+    pub fn with_deadline<F, Fut>(self, wait: F) -> Self
+    where
+        F: Fn(std::time::Duration) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let mut cli = self;
+        cli.deadline = settings::Deadline::from_fn(wait);
+        cli
+    }
+
+    /// Every command, read from the whole catalogue, for help, inspection or completions.
+    pub async fn command(&self) -> Result<Command, Refusal> {
+        Ok(self.full().await?.command())
+    }
+
+    /// Generate completions for every command, read from the whole catalogue.
+    pub async fn completions(&self, shell: Shell) -> Result<String, Refusal> {
+        Ok(self.full().await?.completions(shell))
+    }
+
+    /// Parse arguments including `argv[0]`, as [`Cli::parse_from`] does, after resolving
+    /// the command they name.
+    pub async fn parse_from<I, T>(&self, args: I, stdin: impl Read) -> Result<Invocation, CliError>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<OsString> + Clone,
+    {
+        let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+        self.scoped(&args).await?.parse_from(args, stdin)
+    }
+
+    /// Run a prepared invocation, as [`Cli::call`] does, after resolving its operation.
+    /// An operation the service does not admit refuses as `unknown_operation`.
+    pub async fn call(
+        &self,
+        invocation: Invocation,
+        records: RecordSink,
+        cancel: Cancellation,
+    ) -> CallResult {
+        let path: Vec<String> = invocation.name.split('.').map(str::to_owned).collect();
+        let resolution = self.backend.resolve(path.clone()).await?;
+        if resolution.depth != path.len() || resolution.operation.is_none() {
+            return Err(crate::unknown_operation());
+        }
+        self.build(&path, resolution, None)?
+            .call(invocation, records, cancel)
+            .await
+    }
+
+    /// Parse and run one invocation, as [`Cli::run_from`] does.
+    pub async fn run_from<I, T>(
+        &self,
+        args: I,
+        stdin: impl Read,
+        records: RecordSink,
+        cancel: Cancellation,
+    ) -> Result<Outcome, CliError>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<OsString> + Clone,
+    {
+        let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+        self.scoped(&args)
+            .await?
+            .run_from(args, stdin, records, cancel)
+            .await
+    }
+
+    /// Parse, dispatch and write one process-facing invocation, as
+    /// [`Cli::execute_from`] does. A resolution refusal is written to `stderr`.
+    pub async fn execute_from<I, T, W>(
+        &self,
+        args: I,
+        stdin: impl Read,
+        stdout: W,
+        mut stderr: impl Write,
+        terminal: bool,
+        cancel: Cancellation,
+    ) -> u8
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<OsString> + Clone,
+        W: Write + Send + 'static,
+    {
+        let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+        match self.scoped(&args).await {
+            Ok(cli) => {
+                cli.execute_from(args, stdin, stdout, stderr, terminal, cancel)
+                    .await
+            }
+            Err(refusal) => output::write_refusal(&refusal, &mut stderr),
+        }
+    }
+
+    /// Run process arguments using stdin/stdout/stderr and stdout's terminal status.
+    /// Return the exit code to the host; this never terminates the process itself.
+    pub async fn run(&self) -> u8 {
+        self.execute_from(
+            std::env::args_os(),
+            io::stdin(),
+            io::stdout(),
+            io::stderr(),
+            io::stdout().is_terminal(),
+            Cancellation::new(),
+        )
+        .await
+    }
+
+    /// The command line for the node `args` name.
+    async fn scoped(&self, args: &[OsString]) -> Result<Cli, Refusal> {
+        let path = command_path(args);
+        match path.first().map(String::as_str) {
+            Some("completions") => self.full().await,
+            Some("describe") => {
+                // A served `describe` namespace would collide with the built-in command.
+                if self.backend.resolve(vec!["describe".into()]).await?.depth > 0 {
+                    return Err(crate::configuration(
+                        "describe collides with a built-in command",
+                    ));
+                }
+                let mut served = vec!["clapham".to_owned()];
+                served.extend(path.iter().cloned());
+                let resolution = self.backend.resolve(served).await?;
+                if resolution.depth >= 2 {
+                    let depth = resolution.depth - 1;
+                    return self.build(&path[..depth], resolution, None);
+                }
+                self.root().await
+            }
+            _ => {
+                let resolution = self.backend.resolve(path.clone()).await?;
+                if resolution.depth == 0 {
+                    return self.root_from(resolution).await;
+                }
+                let depth = resolution.depth;
+                self.build(&path[..depth], resolution, None)
+            }
+        }
+    }
+
+    async fn root(&self) -> Result<Cli, Refusal> {
+        let resolution = self.backend.resolve(Vec::new()).await?;
+        self.root_from(resolution).await
+    }
+
+    /// The root command, which also lists `describe` when the service admits it.
+    async fn root_from(&self, resolution: Resolution) -> Result<Cli, Refusal> {
+        let describe = if resolution
+            .children
+            .iter()
+            .any(|child| child.segment == "clapham" && child.group)
+        {
+            self.backend
+                .resolve(vec!["clapham".into(), "describe".into()])
+                .await?
+                .operation
+                .filter(|operation| operation.name.as_str() == "clapham.describe")
+        } else {
+            None
+        };
+        self.build(&[], resolution, describe.as_ref())
+    }
+
+    fn build(
+        &self,
+        path: &[String],
+        resolution: Resolution,
+        describe: Option<&Operation>,
+    ) -> Result<Cli, Refusal> {
+        let tree = tree::Node::from_resolution(path, &resolution, describe)?;
+        Cli::remote(&self.name, tree, resolution.operation, self)
+    }
+
+    async fn full(&self) -> Result<Cli, Refusal> {
+        let catalogue = self.backend.catalogue().await?;
+        let tree = tree::Node::from_operations(&catalogue)?;
+        Cli::remote(&self.name, tree, catalogue, self)
+    }
+}
+
+/// The leading command segments of `args`, after `argv[0]` and global options. A help
+/// flag, an operation's own option or a token that cannot name a command ends the path.
+fn command_path(args: &[OsString]) -> Vec<String> {
+    let mut path = Vec::new();
+    let mut tokens = args.iter().skip(1);
+    while let Some(token) = tokens.next() {
+        let Some(token) = token.to_str() else {
+            break;
+        };
+        match token {
+            "--yes" | "--dry-run" | "--raw" => {}
+            "--timeout" | "--format" => {
+                tokens.next();
+            }
+            _ if token.starts_with("--timeout=") || token.starts_with("--format=") => {}
+            _ if token.starts_with('-') || !tree::valid_name(token) => break,
+            _ => path.push(token.to_owned()),
+        }
+    }
+    path
 }
 
 /// The request `_meta` key that selects a dry run on Clapham's MCP server.
@@ -136,6 +357,19 @@ impl Backend for McpBackend {
         Box::pin(async move {
             self.connection
                 .operations()
+                .await
+                .map_err(|error| error.refusal(Evidence::NotDispatched))
+        })
+    }
+    /// One resolve request when the daemon declares the resolve extension; otherwise the
+    /// whole catalogue, as the default does.
+    fn resolve(&self, path: Vec<String>) -> BackendFuture<'_, Resolution> {
+        Box::pin(async move {
+            if !self.connection.resolves() {
+                return Ok(Resolution::from_catalogue(self.catalogue().await?, &path));
+            }
+            self.connection
+                .resolve(&path)
                 .await
                 .map_err(|error| error.refusal(Evidence::NotDispatched))
         })

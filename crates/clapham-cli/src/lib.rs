@@ -1,22 +1,24 @@
 #![doc = include_str!("../README.md")]
 
 mod backend;
-pub use backend::{Backend, BackendFuture, McpBackend};
+pub use backend::{Backend, BackendFuture, McpBackend, RemoteCli};
 mod input;
 mod output;
 mod process;
 mod settings;
 mod tree;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Read;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use clap::{Command, error::ErrorKind};
 use clapham::{
-    CallResult, Cancellation, Category, ComposedSet, Locality, OAuthContext, RecordSink, Refusal,
-    Selection,
+    Bounds, CallResult, Cancellation, Category, ComposedSet, InputSchema, Locality, OAuthContext,
+    Operation, RecordSink, Refusal, Selection,
 };
 use serde_json::Value;
 
@@ -97,14 +99,47 @@ impl std::error::Error for CliError {}
 /// acquires that exclusivity before composing its held-workspace contributions.
 #[derive(Debug, Clone)]
 pub struct Cli {
-    set: ComposedSet,
-    selection: Selection,
-    auth: Option<OAuthContext>,
-    backend: Option<std::sync::Arc<dyn Backend>>,
+    source: Source,
     command: Command,
     tree: tree::Node,
     deadline: settings::Deadline,
     renderers: output::Renderers,
+}
+
+/// Where a command line's operations are described, validated and run.
+#[derive(Debug, Clone)]
+enum Source {
+    /// A composed set run in this process under authority supplied by the host.
+    Local(Box<Local>),
+    /// Descriptors read from an authenticated service that runs them.
+    Remote {
+        backend: Arc<dyn Backend>,
+        operations: Arc<BTreeMap<String, Remote>>,
+        bounds: Bounds,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct Local {
+    set: ComposedSet,
+    selection: Selection,
+    auth: OAuthContext,
+}
+
+/// A served descriptor and its input schema, compiled when an input is first validated.
+#[derive(Debug)]
+struct Remote {
+    descriptor: Operation,
+    input: OnceLock<Result<InputSchema, Refusal>>,
+}
+
+impl Remote {
+    fn new(descriptor: Operation) -> Self {
+        Self {
+            descriptor,
+            input: OnceLock::new(),
+        }
+    }
 }
 
 impl Cli {
@@ -117,32 +152,92 @@ impl Cli {
         set: ComposedSet,
         auth: OAuthContext,
     ) -> Result<Self, Refusal> {
-        Self::build(name.into(), set, Some(auth), None)
-    }
-
-    fn build(
-        name: String,
-        set: ComposedSet,
-        auth: Option<OAuthContext>,
-        names: Option<Vec<String>>,
-    ) -> Result<Self, Refusal> {
-        let selection = if let Some(names) = names {
-            set.select(names)?
-        } else {
-            set.all()
-        };
-        let tree = tree::Node::from_selection(&selection)?;
-        let command = settings::command(tree.command(&name, &set)?);
+        let selection = set.all();
+        let tree = tree::Node::from_operations(selection.operations())?;
+        let command = settings::command(tree.command(&name.into())?);
         Ok(Self {
-            selection,
-            set,
-            auth,
-            backend: None,
+            source: Source::Local(Box::new(Local {
+                set,
+                selection,
+                auth,
+            })),
             command,
             tree,
             deadline: settings::Deadline::default(),
             renderers: output::Renderers::default(),
         })
+    }
+
+    /// A command line over served descriptors, whose inputs are validated locally and
+    /// whose calls go to `backend`.
+    fn remote(
+        name: &str,
+        tree: tree::Node,
+        descriptors: impl IntoIterator<Item = Operation>,
+        remote: &RemoteCli,
+    ) -> Result<Self, Refusal> {
+        let command = settings::command(tree.command(name)?);
+        let operations = descriptors
+            .into_iter()
+            .map(|descriptor| (descriptor.name.to_string(), Remote::new(descriptor)))
+            .collect();
+        Ok(Self {
+            source: Source::Remote {
+                backend: remote.backend.clone(),
+                operations: Arc::new(operations),
+                bounds: remote.bounds.clone(),
+            },
+            command,
+            tree,
+            deadline: remote.deadline.clone(),
+            renderers: remote.renderers.clone(),
+        })
+    }
+
+    /// The descriptor of an operation this command line can run.
+    fn descriptor(&self, name: &str) -> Option<&Operation> {
+        match &self.source {
+            Source::Local(local) => local.set.get(name).map(|operation| operation.descriptor()),
+            Source::Remote { operations, .. } => {
+                operations.get(name).map(|operation| &operation.descriptor)
+            }
+        }
+    }
+
+    /// Validate `input` against the named operation's input schema.
+    fn validate_input(&self, name: &str, input: &serde_json::Value) -> Result<(), Refusal> {
+        match &self.source {
+            Source::Local(local) => local
+                .set
+                .get(name)
+                .expect("the tree uses composed operations")
+                .validate_input(input),
+            Source::Remote {
+                operations, bounds, ..
+            } => {
+                let operation = operations
+                    .get(name)
+                    .expect("the tree uses served operations");
+                operation
+                    .input
+                    .get_or_init(|| {
+                        operation
+                            .descriptor
+                            .compile_input(bounds)
+                            .map_err(|error| configuration(error.to_string()))
+                    })
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .validate(input)
+            }
+        }
+    }
+
+    fn message_bytes(&self) -> usize {
+        match &self.source {
+            Source::Local(local) => local.set.bounds().message_bytes,
+            Source::Remote { bounds, .. } => bounds.message_bytes,
+        }
     }
 
     /// A detached clap tree for help, inspection or shell completion generation.
@@ -185,13 +280,12 @@ impl Cli {
             .as_ref()
             .ok_or_else(|| usage("select an operation"))?;
         let operation = self
-            .set
-            .get(name)
-            .expect("the tree uses composed operations");
+            .descriptor(name)
+            .expect("the tree uses the command line's operations");
         let yes = matches.get_flag(settings::YES);
         let preview = matches.get_flag(settings::PREVIEW);
-        settings::confirmation(operation.descriptor(), yes)?;
-        settings::preview(operation.descriptor(), preview)?;
+        settings::confirmation(operation, yes)?;
+        settings::preview(operation, preview)?;
         let timeout = matches
             .get_one::<String>(settings::TIMEOUT)
             .map(|value| settings::timeout(value))
@@ -204,10 +298,10 @@ impl Cli {
             ),
             raw: matches.get_flag(settings::RAW),
         };
-        let input = input::bind(node, matches, stdin, self.set.bounds().message_bytes)?;
+        let input = input::bind(node, matches, stdin, self.message_bytes())?;
         // Validate before returning a prepared invocation. The call runner
         // validates again because callers may construct or edit Invocation.
-        operation.validate_input(&input)?;
+        self.validate_input(name, &input)?;
         Ok(Invocation {
             name: name.clone(),
             input,
@@ -231,64 +325,31 @@ impl Cli {
         records: RecordSink,
         cancel: Cancellation,
     ) -> CallResult {
-        if let Some(backend) = &self.backend {
-            let operation = self
-                .set
-                .get(&invocation.name)
-                .filter(|_| self.selection.contains(&invocation.name))
-                .ok_or_else(|| {
-                    Refusal::not_dispatched(
-                        "unknown_operation",
-                        Category::NotFound,
-                        "the operation is not in this CLI selection",
-                    )
-                })?;
-            settings::confirmation(operation.descriptor(), invocation.yes)?;
-            settings::preview(operation.descriptor(), invocation.preview)?;
-            operation.validate_input(&invocation.input)?;
-            if cancel.is_cancelled() {
-                return Err(Refusal::not_dispatched(
-                    "cancelled",
-                    Category::Interrupted,
-                    "cancelled before dispatch",
-                ));
+        let Local {
+            set,
+            selection,
+            auth,
+        } = match &self.source {
+            Source::Local(local) => local.as_ref(),
+            Source::Remote { backend, .. } => {
+                let operation = self
+                    .descriptor(&invocation.name)
+                    .ok_or_else(unknown_operation)?;
+                settings::confirmation(operation, invocation.yes)?;
+                settings::preview(operation, invocation.preview)?;
+                self.validate_input(&invocation.name, &invocation.input)?;
+                return self
+                    .dispatch(backend.as_ref(), invocation, records, cancel)
+                    .await;
             }
-            if invocation.timeout.is_some_and(|timeout| timeout.is_zero()) {
-                return Err(Refusal::not_dispatched(
-                    "cancelled",
-                    Category::Interrupted,
-                    "the call deadline expired before dispatch",
-                ));
-            }
-            let timeout = invocation.timeout;
-            let run = backend.call(invocation, records, cancel.clone());
-            if let Some(timeout) = timeout {
-                use futures_util::future::{Either, select};
-                if let Either::Right((result, _)) = select(self.deadline.wait(timeout), run).await {
-                    return result;
-                }
-                return Err(Refusal::new(
-                    "cancelled",
-                    Category::Interrupted,
-                    "the call deadline expired",
-                )
-                .with_evidence(clapham::Evidence::Uncertain));
-            }
-            return run.await;
-        }
+        };
         let call_cancel = Cancellation::new();
         if cancel.is_cancelled() {
             call_cancel.cancel();
         }
-        let call = self.set.call(
-            &self.selection,
-            self.auth.clone().ok_or_else(|| {
-                Refusal::not_dispatched(
-                    "not_authenticated",
-                    Category::Refused,
-                    "verified authority is required",
-                )
-            })?,
+        let call = set.call(
+            selection,
+            auth.clone(),
             &invocation.name,
             invocation.input,
             records,
@@ -298,11 +359,10 @@ impl Cli {
         if call_cancel.is_cancelled() {
             return call.await;
         }
-        if let Some(operation) = self.set.get(&invocation.name) {
+        if let Some(operation) = set.get(&invocation.name) {
             settings::confirmation(operation.descriptor(), invocation.yes)?;
         }
-        if self
-            .set
+        if set
             .get(&invocation.name)
             .is_some_and(|operation| operation.descriptor().locality == Locality::Daemon)
         {
@@ -331,6 +391,45 @@ impl Cli {
         }
     }
 
+    /// Send a validated invocation to the service under the invocation's deadline.
+    async fn dispatch(
+        &self,
+        backend: &dyn Backend,
+        invocation: Invocation,
+        records: RecordSink,
+        cancel: Cancellation,
+    ) -> CallResult {
+        if cancel.is_cancelled() {
+            return Err(Refusal::not_dispatched(
+                "cancelled",
+                Category::Interrupted,
+                "cancelled before dispatch",
+            ));
+        }
+        if invocation.timeout.is_some_and(|timeout| timeout.is_zero()) {
+            return Err(Refusal::not_dispatched(
+                "cancelled",
+                Category::Interrupted,
+                "the call deadline expired before dispatch",
+            ));
+        }
+        let timeout = invocation.timeout;
+        let run = backend.call(invocation, records, cancel.clone());
+        if let Some(timeout) = timeout {
+            use futures_util::future::{Either, select};
+            if let Either::Right((result, _)) = select(self.deadline.wait(timeout), run).await {
+                return result;
+            }
+            return Err(Refusal::new(
+                "cancelled",
+                Category::Interrupted,
+                "the call deadline expired",
+            )
+            .with_evidence(clapham::Evidence::Uncertain));
+        }
+        run.await
+    }
+
     /// Parse and run one invocation, with records and cancellation supplied by the host.
     ///
     /// This performs no output rendering or process exit. The host retains control
@@ -351,6 +450,14 @@ impl Cli {
             .await
             .map_err(Into::into)
     }
+}
+
+fn unknown_operation() -> Refusal {
+    Refusal::not_dispatched(
+        "unknown_operation",
+        Category::NotFound,
+        "the operation is not in this CLI selection",
+    )
 }
 
 fn usage(message: impl Into<String>) -> Refusal {

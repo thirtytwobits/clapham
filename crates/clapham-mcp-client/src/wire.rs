@@ -84,7 +84,8 @@ mod responses {
                     ClientRequest::ListToolsRequest(_) => Some(Kind::Catalogue),
                     ClientRequest::CallToolRequest(_) => Some(Kind::Call),
                     ClientRequest::CustomRequest(custom)
-                        if custom.method == crate::operations::CATALOGUE_EXTENSION =>
+                        if custom.method == crate::operations::CATALOGUE_EXTENSION
+                            || custom.method == crate::operations::RESOLVE_EXTENSION =>
                     {
                         Some(Kind::Operations)
                     }

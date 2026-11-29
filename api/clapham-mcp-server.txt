@@ -270,6 +270,7 @@ pub const clapham_mcp_server::PREVIEW_META_KEY: &str
 pub const clapham_mcp_server::RECORDS_EXTENSION: &str
 pub const clapham_mcp_server::RECORD_NOTIFICATION: &str
 pub const clapham_mcp_server::REQUEST_META_KEYS: &[&str]
+pub const clapham_mcp_server::RESOLVE_EXTENSION: &str
 pub trait clapham_mcp_server::Authenticator: core::marker::Send + core::marker::Sync + 'static
 pub fn clapham_mcp_server::Authenticator::authenticate<'a>(&'a self, &'a clapham_mcp_server::Credential) -> clapham_mcp_server::AuthenticationFuture<'a>
 impl clapham_mcp_server::Authenticator for clapham_mcp_server::OAuthIntrospector
