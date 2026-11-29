@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- `clapham-mcp-server` and `clapham-mcp-client` build on rmcp 3.11.0, pinned exactly. `Server`
+  implements rmcp 3.11.0's `ServerHandler` and `Service`, and `serve_io` and `serve_stdio` return
+  its `RunningService`.
+
+### Fixed
+
+- Clapham takes `jsonschema` 0.61.
+
 ## 0.7.0
 
 ### Breaking
