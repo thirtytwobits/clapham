@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 ### Breaking
 
@@ -11,6 +11,11 @@
 ### Fixed
 
 - Clapham takes `jsonschema` 0.61.
+
+### Documentation
+
+[API reference for 0.8.0](https://thirtytwobits.github.io/clapham/v0.8.0/) covers all five library
+crates with all features enabled.
 
 ## 0.7.0
 
