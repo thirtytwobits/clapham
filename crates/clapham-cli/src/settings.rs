@@ -98,6 +98,7 @@ pub(crate) fn command(command: Command) -> Command {
             Arg::new(FORMAT)
                 .long("format")
                 .global(true)
+                .value_name("FORMAT")
                 .value_parser(["json", "ndjson", "human"])
                 .help("Select result and record formatting"),
         )
@@ -111,12 +112,12 @@ pub(crate) fn command(command: Command) -> Command {
         .subcommand(
             Command::new("completions")
                 .about("Generate a shell completion script")
-                .arg(Arg::new(SHELL).required(true).value_parser([
-                    "bash",
-                    "zsh",
-                    "fish",
-                    "powershell",
-                ])),
+                .arg(
+                    Arg::new(SHELL)
+                        .required(true)
+                        .value_name("SHELL")
+                        .value_parser(["bash", "zsh", "fish", "powershell"]),
+                ),
         )
 }
 

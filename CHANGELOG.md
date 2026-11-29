@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `clapham-cli`'s help names the values of `--format` (`FORMAT`) and of `completions` (`SHELL`)
+  in place of their argument ids.
+
 ## 0.8.0
 
 ### Breaking

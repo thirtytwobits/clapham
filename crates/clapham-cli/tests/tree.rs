@@ -205,6 +205,57 @@ fn help_uses_title_description_property_descriptions_and_effect() {
 }
 
 #[test]
+fn help_and_usage_name_every_value_instead_of_an_argument_id() {
+    let (cli, _) = fixture(
+        descriptor(
+            json!({"type":"object","properties":{"value":{"type":"string","description":"Text to insert."}}}),
+        ),
+        ExecutionMode::InProcess,
+        Bounds::default(),
+    );
+    let mut paths = vec![Vec::<String>::new()];
+    let mut pending = vec![(Vec::<String>::new(), cli.command())];
+    while let Some((path, command)) = pending.pop() {
+        for child in command.get_subcommands() {
+            let mut child_path = path.clone();
+            child_path.push(child.get_name().to_owned());
+            paths.push(child_path.clone());
+            pending.push((child_path, child.clone()));
+        }
+    }
+    for path in &paths {
+        let args = std::iter::once("test")
+            .chain(path.iter().map(String::as_str))
+            .chain(["--help"]);
+        let CliError::Help(text) = cli.parse_from(args, Unread).unwrap_err() else {
+            panic!("expected help for {path:?}")
+        };
+        assert!(
+            !text.contains("<cli:"),
+            "argument id in help for {path:?}: {text}"
+        );
+        assert!(
+            text.contains("--format <FORMAT>"),
+            "unnamed --format for {path:?}: {text}"
+        );
+    }
+    let CliError::Refusal(refusal) = cli.parse_from(["test", "completions"], Unread).unwrap_err()
+    else {
+        panic!("expected a usage refusal")
+    };
+    assert!(
+        !refusal.message.contains("cli:"),
+        "argument id in usage: {}",
+        refusal.message
+    );
+    assert!(
+        refusal.message.contains("<SHELL>"),
+        "unnamed shell: {}",
+        refusal.message
+    );
+}
+
+#[test]
 fn daemon_operations_never_run_even_in_a_daemon_composed_set() {
     for mode in [ExecutionMode::InProcess, ExecutionMode::Daemon] {
         let mut operation = descriptor(json!({"type":"object"}));
