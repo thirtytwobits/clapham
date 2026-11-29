@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 ### Breaking
 
@@ -30,6 +30,11 @@
   its command in one request and compiles one input schema.
 - `clapham-cli`'s help names the values of `--format` (`FORMAT`) and of `completions` (`SHELL`)
   in place of their argument ids.
+
+### Documentation
+
+[API reference for 0.9.0](https://thirtytwobits.github.io/clapham/v0.9.0/) covers all five library
+crates with all features enabled.
 
 ## 0.8.0
 
