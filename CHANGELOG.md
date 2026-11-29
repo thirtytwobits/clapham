@@ -2,8 +2,32 @@
 
 ## Unreleased
 
+### Breaking
+
+- `Cli::connect` returns a `RemoteCli`. Connecting reads nothing; `RemoteCli::parse_from`,
+  `command` and `completions` are async. A served `describe` or `completions` namespace refuses
+  as `cli_configuration` when the root command or `describe` is used, rather than on connecting.
+- Catalogue, `tools/list` and resource list cursors resume after the last name returned. A page
+  reflects admission when it is served, so a gate change during a read no longer makes the next
+  cursor stale.
+
+### Added
+
+- The resolve extension, `io.github.thirtytwobits.clapham/catalogue/resolve`: the deepest
+  admitted node along a path of name segments, its descriptor and its admitted children.
+- `ComposedSet::discovery`, which refuses discovery as a call to `clapham.describe` would, and
+  the `Discovery` it returns, with `admits`, `admitted`, `admitted_after`, `locate`, `children`
+  and `candidates`; `Selection::range`; `Resolution`, `Child`, `Located` and `Candidate`.
+- `Operation::compile_input` and `InputSchema`, which compile an input schema outside
+  composition with composition's checks.
+- `Backend::resolve`, whose default reads the whole catalogue, and `McpConnection::resolve` and
+  `McpConnection::resolves`.
+
 ### Fixed
 
+- `server/discover` declares capabilities without describing every operation, and a paged
+  catalogue consults the gate for each operation once. A CLI invocation against a daemon resolves
+  its command in one request and compiles one input schema.
 - `clapham-cli`'s help names the values of `--format` (`FORMAT`) and of `completions` (`SHELL`)
   in place of their argument ids.
 

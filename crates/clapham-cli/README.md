@@ -2,8 +2,10 @@
 
 A schema-derived command line for an authenticated operation service. Requires Rust 1.95.
 
-`Cli::connect` discovers the operations visible to the connection's OAuth grant and builds
-commands, argument binding, help and completions. `McpBackend` calls the daemon's MCP server,
+`Cli::connect` returns a `RemoteCli` for the operations visible to the connection's OAuth
+grant. Each invocation resolves the command its arguments name and builds that command's
+arguments, help and input validation; completions read every command. `McpBackend` calls the
+daemon's MCP server,
 over Streamable HTTP with a token supplied by the application's OAuth client or credential
 store, or over the standard streams of a daemon the host launched.
 
@@ -24,7 +26,8 @@ let exit_code = cli.run().await;
 # }
 ```
 
-The `Backend` trait supports other authenticated operation interfaces. `Cli::new` is the
+The `Backend` trait supports other authenticated operation interfaces; its default `resolve`
+reads the whole catalogue. `Cli::new` is the
 trusted in-process embedding path: the host supplies a composed set and authority already
 established by OAuth middleware. Production executable clients use `Cli::connect`.
 

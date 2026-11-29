@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::{Bound, RangeBounds};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use crate::{
-    Admission, Call, Cancellation, Category, ComposedOperation, ComposedSet, Evidence,
-    ExecutionMode, Locality, OAuthContext, Operation, Outcome, RecordSink, Refusal,
+    Admission, Call, Cancellation, Category, ComposedOperation, ComposedSet, Discovery, Evidence,
+    ExecutionMode, Gate, Locality, OAuthContext, Operation, Outcome, RecordSink, Refusal,
 };
 
 /// How many of a call's most recent distinct record-sink refusals the runner recognises.
@@ -17,13 +18,14 @@ pub type CallResult = Result<Outcome, Refusal>;
 /// An immutable subset of one composed set, with its binding-aware revision.
 #[derive(Debug, Clone)]
 pub struct Selection {
-    operations: BTreeMap<String, Arc<ComposedOperation>>,
+    // Shared, so a clone does not copy one entry per operation.
+    operations: Arc<BTreeMap<String, Arc<ComposedOperation>>>,
     origin: Arc<()>,
     revision: String,
 }
 
 impl Selection {
-    fn new(operations: BTreeMap<String, Arc<ComposedOperation>>, origin: Arc<()>) -> Self {
+    fn new(operations: Arc<BTreeMap<String, Arc<ComposedOperation>>>, origin: Arc<()>) -> Self {
         let descriptors: Vec<_> = operations
             .values()
             .map(|operation| operation.descriptor())
@@ -74,6 +76,60 @@ impl Selection {
     pub fn revision(&self) -> &str {
         &self.revision
     }
+
+    /// Selected descriptors whose complete names fall in `range`, in complete-name order.
+    /// An empty or inverted range selects nothing.
+    pub fn range<R: RangeBounds<str>>(&self, range: R) -> impl Iterator<Item = &Operation> {
+        let (start, end) = (range.start_bound(), range.end_bound());
+        // BTreeMap::range panics on an inverted range or on equal excluded bounds.
+        let ordered = match (start, end) {
+            (Bound::Excluded(start), Bound::Excluded(end)) => start < end,
+            (
+                Bound::Included(start) | Bound::Excluded(start),
+                Bound::Included(end) | Bound::Excluded(end),
+            ) => start <= end,
+            _ => true,
+        };
+        ordered
+            .then(|| self.operations.range::<str, _>((start, end)))
+            .into_iter()
+            .flatten()
+            .map(|(_, operation)| operation.descriptor())
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<&Operation> {
+        self.operations
+            .get(name)
+            .map(|operation| operation.descriptor())
+    }
+}
+
+/// The refusal a call receives for the gate's decision.
+fn admission(decision: Admission) -> Result<(), Refusal> {
+    match decision {
+        Admission::Allow => Ok(()),
+        Admission::Deny => Err(Refusal::not_dispatched(
+            "not_admitted",
+            Category::Refused,
+            "the gate denied this call",
+        )),
+        Admission::Pending => {
+            let mut refusal = Refusal::not_dispatched(
+                "admission_pending",
+                Category::Refused,
+                "approval is pending",
+            );
+            refusal.retryable = true;
+            Err(refusal)
+        }
+    }
+}
+
+/// Whether discovery lists `operation` to `auth`: its required scopes are granted and
+/// the gate allows it. `clapham.describe` and [`Discovery::admits`] share this check.
+pub(crate) fn admits(gate: &dyn Gate, auth: &OAuthContext, operation: &Operation) -> bool {
+    operation.scopes.iter().all(|scope| auth.has_scope(scope))
+        && gate.admit(auth, operation) == Admission::Allow
 }
 
 impl ComposedSet {
@@ -90,12 +146,46 @@ impl ComposedSet {
             let operation = self.operations.get(name).ok_or_else(unknown_operation)?;
             selected.insert(name.to_owned(), operation.clone());
         }
-        Ok(Selection::new(selected, self.identity.clone()))
+        Ok(Selection::new(Arc::new(selected), self.identity.clone()))
     }
 
     /// Select every operation in this set.
     pub fn all(&self) -> Selection {
         Selection::new(self.operations.clone(), self.identity.clone())
+    }
+
+    /// Begin discovering `selection` for `auth`, refusing as a call to `clapham.describe`
+    /// would before dispatch: a selection from another set refuses as `unknown_operation`,
+    /// a grant bound to another resource server as `not_authenticated`, and the gate's
+    /// decision for `clapham.describe` as `not_admitted` or `admission_pending`.
+    ///
+    /// The returned [`Discovery`] lists what `clapham.describe` would. Each operation's
+    /// admission is checked when it is reached, and calls recheck it.
+    pub fn discovery<'a>(
+        &'a self,
+        selection: &'a Selection,
+        auth: &'a OAuthContext,
+    ) -> Result<Discovery<'a>, Refusal> {
+        if !Arc::ptr_eq(&self.identity, &selection.origin) {
+            return Err(unknown_operation());
+        }
+        if self
+            .oauth
+            .as_ref()
+            .is_some_and(|resource| !auth.is_for(resource))
+        {
+            return Err(Refusal::not_dispatched(
+                "not_authenticated",
+                Category::Refused,
+                "the verified grant is not bound to this resource server",
+            ));
+        }
+        let describe = self
+            .get("clapham.describe")
+            .expect("every composed set includes clapham.describe")
+            .descriptor();
+        admission(self.gate.admit(auth, describe))?;
+        Ok(Discovery::new(&*self.gate, selection, auth))
     }
 
     /// Validate, admit and run a selected operation under verified OAuth authority.
@@ -147,25 +237,7 @@ impl ComposedSet {
             return Err(refusal);
         }
         operation.validate_input(&input)?;
-        match self.gate.admit(&auth, descriptor) {
-            Admission::Allow => {}
-            Admission::Deny => {
-                return Err(Refusal::not_dispatched(
-                    "not_admitted",
-                    Category::Refused,
-                    "the gate denied this call",
-                ));
-            }
-            Admission::Pending => {
-                let mut refusal = Refusal::not_dispatched(
-                    "admission_pending",
-                    Category::Refused,
-                    "approval is pending",
-                );
-                refusal.retryable = true;
-                return Err(refusal);
-            }
-        }
+        admission(self.gate.admit(&auth, descriptor))?;
         if preview && !descriptor.preview {
             return Err(Refusal::not_dispatched(
                 "preview_unsupported",

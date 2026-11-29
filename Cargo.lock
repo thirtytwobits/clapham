@@ -383,7 +383,6 @@ name = "clapham-mcp-server"
 version = "0.8.0"
 dependencies = [
  "axum",
- "base16ct",
  "bytes",
  "clapham",
  "http",

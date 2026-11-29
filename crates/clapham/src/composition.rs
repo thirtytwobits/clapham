@@ -131,10 +131,49 @@ impl fmt::Display for CompositionError {
 
 impl std::error::Error for CompositionError {}
 
+/// An operation's input schema, compiled as composition compiles it.
+pub struct InputSchema(jsonschema::Validator);
+
+impl fmt::Debug for InputSchema {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InputSchema").finish_non_exhaustive()
+    }
+}
+
+impl InputSchema {
+    /// Validate arguments; a mismatch refuses as `invalid_input` without dispatch.
+    pub fn validate(&self, input: &Value) -> Result<(), Refusal> {
+        self.0.validate(input).map_err(|error| {
+            Refusal::not_dispatched("invalid_input", Category::InvalidInput, error.to_string())
+        })
+    }
+}
+
+impl Operation {
+    /// Compile this descriptor's input schema outside composition, with the checks
+    /// composition applies to it: `bounds.schema_bytes` and a `type: object` root.
+    pub fn compile_input(&self, bounds: &Bounds) -> Result<InputSchema, CompositionError> {
+        let name = self.name.as_str();
+        if !fits(&self.input, bounds.schema_bytes) {
+            return Err(CompositionError::new(
+                CompositionCode::SchemaTooLarge,
+                format!("operation {name:?} exceeds bounds.schema_bytes"),
+            ));
+        }
+        if self.input.get("type").and_then(Value::as_str) != Some("object") {
+            return Err(CompositionError::new(
+                CompositionCode::InvalidSchema,
+                format!("operation {name:?} must declare type: object at its input root"),
+            ));
+        }
+        compile(&Value::Object(self.input.clone()), name).map(InputSchema)
+    }
+}
+
 /// A descriptor, its compiled validators and its handler, fixed at composition.
 pub struct ComposedOperation {
     descriptor: Arc<Operation>,
-    input: jsonschema::Validator,
+    input: InputSchema,
     output: Option<jsonschema::Validator>,
     handler: Dispatch,
     pub(crate) binding_revision: Option<Arc<str>>,
@@ -157,9 +196,7 @@ impl ComposedOperation {
 
     /// Validate arguments with the schema compiled at composition.
     pub fn validate_input(&self, input: &Value) -> Result<(), Refusal> {
-        self.input.validate(input).map_err(|error| {
-            Refusal::not_dispatched("invalid_input", Category::InvalidInput, error.to_string())
-        })?;
+        self.input.validate(input)?;
         if let Dispatch::Handler(handler) = &self.handler {
             handler.validate_conversion(input)?;
         }
@@ -243,7 +280,8 @@ pub(crate) fn cancelled(evidence: Evidence) -> Refusal {
 /// An immutable, cheaply clonable set of operations and their compiled schemas.
 #[derive(Clone)]
 pub struct ComposedSet {
-    pub(crate) operations: BTreeMap<String, Arc<ComposedOperation>>,
+    // Shared, so a clone does not copy one entry per operation.
+    pub(crate) operations: Arc<BTreeMap<String, Arc<ComposedOperation>>>,
     pub(crate) identity: Arc<()>,
     pub(crate) gate: Arc<dyn Gate>,
     pub(crate) execution: ExecutionMode,
@@ -381,7 +419,7 @@ pub fn compose_with_options(
         .collect();
     let revision = crate::revision::digest(b"clapham.composed-set.v1\0", descriptors);
     Ok(ComposedSet {
-        operations,
+        operations: Arc::new(operations),
         identity: Arc::new(()),
         gate: options.gate,
         execution: options.execution,
@@ -470,7 +508,7 @@ fn insert_operation(
         })?;
     // Charge metadata before retaining any more compiled validators.
     *catalogue_remaining = remaining;
-    let input = compile(&Value::Object(descriptor.input.clone()), name)?;
+    let input = InputSchema(compile(&Value::Object(descriptor.input.clone()), name)?);
     let output = descriptor
         .output
         .as_ref()

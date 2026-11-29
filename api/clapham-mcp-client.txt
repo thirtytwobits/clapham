@@ -176,6 +176,8 @@ impl clapham_mcp_client::McpConnection
 pub async fn clapham_mcp_client::McpConnection::http(clapham_mcp_client::McpHttpOptions, clapham_mcp_client::McpConfig) -> core::result::Result<Self, clapham_mcp_client::McpError>
 impl clapham_mcp_client::McpConnection
 pub async fn clapham_mcp_client::McpConnection::operations(&self) -> core::result::Result<alloc::vec::Vec<clapham::operation::Operation>, clapham_mcp_client::McpError>
+pub async fn clapham_mcp_client::McpConnection::resolve(&self, &[alloc::string::String]) -> core::result::Result<clapham::resolution::Resolution, clapham_mcp_client::McpError>
+pub fn clapham_mcp_client::McpConnection::resolves(&self) -> bool
 impl clapham_mcp_client::McpConnection
 pub async fn clapham_mcp_client::McpConnection::stdio<R, W>(R, W, tokio_util::sync::cancellation_token::CancellationToken, clapham_mcp_client::McpConfig) -> core::result::Result<Self, clapham_mcp_client::McpError> where R: tokio::io::async_read::AsyncRead + core::marker::Unpin + core::marker::Send + 'static, W: tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 impl core::clone::Clone for clapham_mcp_client::McpConnection

@@ -48,7 +48,8 @@ acknowledges it after the sink accepts it. An acknowledgement the client cannot 
 the call with uncertain evidence.
 
 `McpConnection::operations` reads a Clapham server's admitted descriptors through its catalogue
-extension. `McpConnection::call_tool` calls a remote tool by name outside any binding and has no deadline:
+extension, and `McpConnection::resolve` reads one node of them through its resolve extension.
+`McpConnection::call_tool` calls a remote tool by name outside any binding and has no deadline:
 its caller bounds it, and dropping the call cancels it. `McpConfig::operator` sizes a connection
 for an operator, such as the CLI against its daemon. A credential the server does not accept
 refuses the connection as `mcp_unauthenticated`. A server's refusal before dispatch is

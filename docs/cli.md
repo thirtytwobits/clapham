@@ -1,6 +1,9 @@
 # Command line
 
-`Cli::connect` derives its commands from an authenticated operation service. `McpBackend`
+`Cli::connect` derives its commands from an authenticated operation service. Connecting reads
+nothing; each invocation resolves the command its arguments name and compiles the input schema
+of the operation it runs, so its cost does not depend on how many operations the service serves.
+Completions read every command. `McpBackend`
 calls the daemon's MCP server through Clapham's MCP client, over Streamable HTTP with an OAuth
 token supplied by the host's credential store, or over the standard streams of a daemon the
 host launched. The service owns execution, resource access and shared validation. `Cli::new` supports trusted in-process embedding with

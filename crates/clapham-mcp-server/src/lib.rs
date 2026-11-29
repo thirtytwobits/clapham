@@ -18,10 +18,11 @@ mod rmcp_facts;
 #[cfg(feature = "stdio")]
 mod stdio;
 
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, ops::Bound, sync::Arc};
 
 use clapham::{
-    Cancellation, Category, ComposedSet, OAuthContext, Operation, RecordSink, Refusal, Selection,
+    Cancellation, Category, ComposedSet, Discovery, OAuthContext, Operation, RecordSink, Refusal,
+    Selection,
 };
 use rmcp::{
     ErrorData, ServerHandler,
@@ -30,7 +31,6 @@ use rmcp::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 /// MCP tool metadata identifying an administrative operation.
 pub const EFFECT_META_KEY: &str = "io.github.thirtytwobits.clapham/effect";
@@ -40,8 +40,16 @@ pub const PREVIEW_META_KEY: &str = "io.github.thirtytwobits.clapham/preview";
 
 /// The catalogue extension. A request of the same name, with an optional `cursor`, returns
 /// `{operations, nextCursor?}`: one page of the descriptors admitted to the caller from the
-/// server's selection, read through `clapham.describe` whether or not the selection exposes it.
+/// server's selection, under the admission `clapham.describe` applies, whether or not the
+/// selection exposes it.
 pub const CATALOGUE_EXTENSION: &str = "io.github.thirtytwobits.clapham/catalogue";
+
+/// The resolve extension. A request of the same name, with `path`, an array of name
+/// segments, returns `{depth, operation?, children, nextCursor?}`: the deepest admitted
+/// node along `path` (see [`clapham::Discovery::locate`]), its descriptor when it is an
+/// operation, and one page of its admitted children (see [`clapham::Discovery::children`]).
+/// A request with a `cursor` returns `{children, nextCursor?}`, the next page.
+pub const RESOLVE_EXTENSION: &str = "io.github.thirtytwobits.clapham/catalogue/resolve";
 
 /// Published protocol, client identity, preview and records metadata keys used by the server.
 /// The conformance wire record takes its request-key contract from this list.
@@ -64,7 +72,6 @@ const ENVELOPE_RESERVE: usize = 1024;
 pub struct Server {
     set: ComposedSet,
     selection: Selection,
-    discovery: Selection,
     auth: OAuthContext,
     resources: std::collections::BTreeMap<String, String>,
     slots: Option<Arc<tokio::sync::Semaphore>>,
@@ -80,7 +87,6 @@ impl Server {
         let selection = set.all();
         let slots = Arc::new(tokio::sync::Semaphore::new(set.bounds().in_flight));
         let server = Self {
-            discovery: selection.clone(),
             selection,
             set,
             auth,
@@ -106,19 +112,13 @@ impl Server {
     }
 
     /// Replace the exposed selection with complete operation names from this set.
-    /// Discovery uses the built-in internally even when it is not itself exposed.
+    /// Discovery applies describe's admission whether or not the selection exposes it.
     pub fn select<I, S>(mut self, names: I) -> Result<Self, Refusal>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
         self.selection = self.set.select(names)?;
-        self.discovery = self.set.select(
-            self.selection
-                .operations()
-                .map(|op| op.name.as_str())
-                .chain(["clapham.describe"]),
-        )?;
         self.validate_resources()?;
         Ok(self)
     }
@@ -127,36 +127,29 @@ impl Server {
         validate_resources(&self.selection, &self.resources)
     }
 
-    // Named describes avoid forcing the complete catalogue into one core result.
-    // The same gate filters discovery and dispatch, including custom admission policy.
-    async fn catalogue(
-        &self,
-        include: impl Fn(&Operation) -> bool,
-    ) -> Result<Vec<Operation>, ErrorData> {
-        let mut operations = Vec::new();
-        for op in self.selection.operations().filter(|op| include(op)) {
-            let result = self
-                .set
-                .call(
-                    &self.discovery,
-                    self.auth.clone(),
-                    "clapham.describe",
-                    json!({"name":op.name}),
-                    RecordSink::default(),
-                    Cancellation::new(),
-                    false,
-                )
-                .await;
-            match result {
-                Ok(outcome) => operations.push(
-                    serde_json::from_value(outcome.result.expect("describe returns a result"))
-                        .map_err(|_| ErrorData::internal_error("invalid description", None))?,
-                ),
-                Err(refusal) if refusal.code == "unknown_operation" => {}
-                Err(refusal) => return Err(protocol_refusal(refusal)),
-            }
-        }
-        Ok(operations)
+    /// Begin discovery, refusing as a call to `clapham.describe` would before dispatch.
+    fn discovery(&self) -> Result<Discovery<'_>, ErrorData> {
+        self.set
+            .discovery(&self.selection, &self.auth)
+            .map_err(protocol_refusal)
+    }
+
+    /// Selected operations after `after`, in complete-name order, before admission.
+    fn selected<'a>(&'a self, after: Option<&'a str>) -> impl Iterator<Item = &'a Operation> + 'a {
+        let start = after.map_or(Bound::Unbounded, Bound::Excluded);
+        self.selection.range((start, Bound::Unbounded))
+    }
+
+    /// Selected operations with a registered resource after `after`, in complete-name
+    /// order, before admission.
+    fn resource_candidates<'a>(
+        &'a self,
+        after: Option<&'a str>,
+    ) -> impl Iterator<Item = (&'a Operation, &'a String)> + 'a {
+        let start = after.map_or(Bound::Unbounded, Bound::Excluded);
+        self.resources
+            .range::<str, _>((start, Bound::Unbounded))
+            .filter_map(|(name, uri)| self.set.get(name).map(|op| (op.descriptor(), uri)))
     }
 
     /// Run one call. With a records token, records reach the client under the records
@@ -250,83 +243,172 @@ impl Server {
         limit.saturating_sub(ENVELOPE_RESERVE + id_size)
     }
 
-    fn page<T: Serialize + Clone>(
+    /// The page number and resume key a cursor of `kind` names; no cursor is page one.
+    ///
+    /// A cursor records this selection's revision, so a cursor from another selection is
+    /// stale. Each page reflects admission when it is served.
+    fn resume(
         &self,
         kind: &str,
-        items: &[T],
-        request: Option<PaginatedRequestParams>,
-        context: &RequestContext<RoleServer>,
-    ) -> Result<(Vec<T>, Option<String>), ErrorData> {
-        let bounds = self.set.bounds();
-        // Resources and templates are subsets of operations, so the same count
-        // limit also bounds their lists.
-        if items.len() > bounds.tools || mapping::size(items, bounds.catalogue_bytes).is_none() {
-            return Err(ErrorData::internal_error(
-                "catalogue exceeds connection bounds",
+        cursor: Option<&str>,
+    ) -> Result<(usize, Option<String>), ErrorData> {
+        let Some(cursor) = cursor else {
+            return Ok((1, None));
+        };
+        let stale = || ErrorData::invalid_params("invalid or stale cursor", None);
+        let tail = cursor
+            .strip_prefix(kind)
+            .and_then(|tail| tail.strip_prefix(':'))
+            .ok_or_else(stale)?;
+        let (page, tail) = tail
+            .split_once(':')
+            .ok_or_else(|| ErrorData::invalid_params("invalid cursor", None))?;
+        let page = page
+            .parse::<usize>()
+            .map_err(|_| ErrorData::invalid_params("invalid cursor", None))?;
+        let key = tail
+            .strip_prefix(self.selection.revision())
+            .and_then(|tail| tail.strip_prefix(':'))
+            .ok_or_else(stale)?;
+        if !(2..=self.set.bounds().pages).contains(&page) {
+            return Err(ErrorData::invalid_params(
+                "cursor exceeds catalogue bounds",
                 None,
             ));
         }
-        let revision = base16ct::lower::encode_string(&Sha256::digest(
-            serde_json::to_vec(items).expect("MCP models serialize"),
-        ));
-        let prefix = format!("{kind}:{revision}");
-        let (start, page) = match request.and_then(|r| r.cursor) {
-            None => (0, 1),
-            Some(cursor) => {
-                let tail = cursor
-                    .strip_prefix(&format!("{prefix}:"))
-                    .ok_or_else(|| ErrorData::invalid_params("invalid or stale cursor", None))?;
-                let (offset, page) = tail
-                    .split_once(':')
-                    .ok_or_else(|| ErrorData::invalid_params("invalid cursor", None))?;
-                let start = offset
-                    .parse::<usize>()
-                    .map_err(|_| ErrorData::invalid_params("invalid cursor", None))?;
-                let page = page
-                    .parse::<usize>()
-                    .map_err(|_| ErrorData::invalid_params("invalid cursor", None))?;
-                if start == 0 || start >= items.len() || !(2..=bounds.pages).contains(&page) {
-                    return Err(ErrorData::invalid_params(
-                        "cursor exceeds catalogue bounds",
+        Ok((page, Some(key.to_owned())))
+    }
+
+    /// Fill page `page` of `kind` from entries until `budget` is spent.
+    ///
+    /// An entry is sized by its largest form before the gate is consulted, so the gate is
+    /// asked about an entry only on the page that holds it, and once across a read.
+    fn fill<'a, T: Serialize>(
+        &self,
+        kind: &str,
+        page: usize,
+        budget: usize,
+        entries: impl Iterator<Item = Result<Entry<'a, T>, ErrorData>>,
+    ) -> Result<(Vec<T>, Option<String>), ErrorData> {
+        let too_large = || ErrorData::internal_error("catalogue item exceeds message bounds", None);
+        let mut result = Vec::new();
+        let mut used = 2;
+        let mut last: Option<String> = None;
+        for entry in entries {
+            let Entry { key, bound, admit } = entry?;
+            let fits = mapping::size(&bound, budget).is_some_and(|bytes| used + bytes < budget);
+            if !fits && !result.is_empty() {
+                let last = last.expect("a page with items has a last key");
+                if page == self.set.bounds().pages {
+                    return Err(ErrorData::internal_error(
+                        "catalogue exceeds page bounds",
                         None,
                     ));
                 }
-                (start, page)
+                let cursor = format!("{kind}:{}:{}:{last}", page + 1, self.selection.revision());
+                return Ok((result, Some(cursor)));
             }
-        };
+            if let Some(item) = admit(bound) {
+                let bytes = mapping::size(&item, budget)
+                    .filter(|bytes| used + bytes < budget)
+                    .ok_or_else(too_large)?;
+                used += bytes + 1;
+                result.push(item);
+            }
+            last = Some(key);
+        }
+        Ok((result, None))
+    }
+
+    fn catalogue_page(
+        &self,
+        cursor: Option<&str>,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<Value, ErrorData> {
+        let discovery = self.discovery()?;
+        let (page, after) = self.resume("operations", cursor)?;
+        let entries = self
+            .selected(after.as_deref())
+            .map(|op| Ok(Entry::admitted_by(discovery, op, op.name.to_string(), op)));
+        let (operations, cursor) =
+            self.fill("operations", page, self.response_budget(context), entries)?;
+        let mut result = json!({"operations":operations});
+        if let Some(cursor) = cursor {
+            result["nextCursor"] = json!(cursor);
+        }
+        Ok(result)
+    }
+
+    fn resolve(
+        &self,
+        path: &[String],
+        cursor: Option<&str>,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<Value, ErrorData> {
+        let discovery = self.discovery()?;
         let budget = self.response_budget(context);
-        let mut result = Vec::new();
-        let mut used = 2;
-        let mut end = start;
-        for item in &items[start..] {
-            let bytes = mapping::size(item, budget).ok_or_else(|| {
-                ErrorData::internal_error("catalogue item exceeds message bounds", None)
-            })? + 1;
-            if used + bytes > budget {
-                break;
+        let (mut result, page, node, after) = match cursor {
+            None => {
+                let located = discovery.locate(path);
+                let mut result = json!({"depth":located.depth});
+                if let Some(operation) = located.operation {
+                    result["operation"] = json!(operation);
+                }
+                (result, 1, path[..located.depth].join("."), None)
             }
-            used += bytes;
-            result.push(item.clone());
-            end += 1;
-        }
-        if end == start && start < items.len() {
-            return Err(ErrorData::internal_error(
-                "catalogue item exceeds message bounds",
-                None,
-            ));
-        }
-        let cursor = if end < items.len() {
-            if page == bounds.pages {
-                return Err(ErrorData::internal_error(
-                    "catalogue exceeds page bounds",
-                    None,
-                ));
+            Some(cursor) => {
+                let (page, key) = self.resume("children", Some(cursor))?;
+                let (node, after) = key
+                    .as_deref()
+                    .and_then(|key| key.split_once(':'))
+                    .ok_or_else(|| ErrorData::invalid_params("invalid cursor", None))?;
+                (json!({}), page, node.to_owned(), Some(after.to_owned()))
             }
-            Some(format!("{prefix}:{end}:{}", page + 1))
-        } else {
-            None
         };
-        Ok((result, cursor))
+        // `,"children":` follows the node's own fields.
+        let reserve = mapping::size(&result, budget).ok_or_else(|| {
+            ErrorData::internal_error("catalogue item exceeds message bounds", None)
+        })? + 12;
+        let entries = discovery
+            .candidates(&node, after.as_deref())
+            .map(|candidate| {
+                Ok(Entry {
+                    key: format!("{node}:{}", candidate.segment()),
+                    bound: candidate.bound(),
+                    admit: Box::new(move |_| candidate.admit()),
+                })
+            });
+        let (children, cursor) =
+            self.fill("children", page, budget.saturating_sub(reserve), entries)?;
+        result["children"] = json!(children);
+        if let Some(cursor) = cursor {
+            result["nextCursor"] = json!(cursor);
+        }
+        Ok(result)
+    }
+}
+
+/// An item that may appear on a page: its cursor key, its largest form, and what it
+/// becomes once the gate is consulted.
+struct Entry<'a, T> {
+    key: String,
+    bound: T,
+    admit: Box<dyn FnOnce(T) -> Option<T> + 'a>,
+}
+
+impl<'a, T: 'a> Entry<'a, T> {
+    /// An entry listed as it is when `discovery` admits `operation`.
+    fn admitted_by(
+        discovery: Discovery<'a>,
+        operation: &'a Operation,
+        key: String,
+        item: T,
+    ) -> Self {
+        Self {
+            key,
+            bound: item,
+            admit: Box::new(move |item| discovery.admits(operation).then_some(item)),
+        }
     }
 }
 
@@ -347,15 +429,16 @@ impl ServerHandler for Server {
     }
 
     async fn discover(&self, _: RequestContext<RoleServer>) -> Result<DiscoverResult, ErrorData> {
-        let operations = self.catalogue(|_| true).await?;
+        let discovery = self.discovery()?;
+        // Each capability needs one admitted operation, so describe none.
         let mut capabilities = ServerCapabilities::default();
         capabilities.extensions = Some(clapham_extensions());
-        if !operations.is_empty() {
+        if discovery.admitted().next().is_some() {
             capabilities.tools = self.get_info().capabilities.tools;
         }
-        if operations
-            .iter()
-            .any(|op| self.resources.contains_key(op.name.as_str()))
+        if self
+            .resource_candidates(None)
+            .any(|(op, _)| discovery.admits(op))
         {
             capabilities.resources = self.get_info().capabilities.resources;
         }
@@ -370,13 +453,14 @@ impl ServerHandler for Server {
         request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let tools = self
-            .catalogue(|_| true)
-            .await?
-            .iter()
-            .map(|op| mapping::tool(op, self.set.bounds().schema_bytes))
-            .collect::<Result<Vec<_>, _>>()?;
-        let (tools, cursor) = self.page("tools", &tools, request, &context)?;
+        let discovery = self.discovery()?;
+        let (page, after) = self.resume("tools", request.and_then(|r| r.cursor).as_deref())?;
+        let schema_bytes = self.set.bounds().schema_bytes;
+        let entries = self.selected(after.as_deref()).map(|op| {
+            mapping::tool(op, schema_bytes)
+                .map(|tool| Entry::admitted_by(discovery, op, op.name.to_string(), tool))
+        });
+        let (tools, cursor) = self.fill("tools", page, self.response_budget(&context), entries)?;
         let mut result = ListToolsResult::with_all_items(tools)
             .with_ttl_ms(0)
             .with_cache_scope(CacheScope::Private);
@@ -457,27 +541,36 @@ impl ServerHandler for Server {
         request: CustomRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<CustomResult, ErrorData> {
-        if request.method != CATALOGUE_EXTENSION {
-            return records::acknowledge(&self.deliveries, &self.auth, request);
-        }
         #[derive(serde::Deserialize)]
         struct Page {
             #[serde(default)]
             cursor: Option<String>,
         }
-        let Ok(page) = request
-            .params_as::<Page>()
-            .map(|page| page.unwrap_or(Page { cursor: None }))
-        else {
-            return Err(ErrorData::invalid_params("invalid catalogue request", None));
-        };
-        let operations = self.catalogue(|_| true).await?;
-        let request = PaginatedRequestParams::default().with_cursor(page.cursor);
-        let (operations, cursor) = self.page("operations", &operations, Some(request), &context)?;
-        let mut result = json!({"operations":operations});
-        if let Some(cursor) = cursor {
-            result["nextCursor"] = json!(cursor);
+        #[derive(serde::Deserialize)]
+        struct Resolve {
+            #[serde(default)]
+            path: Vec<String>,
+            #[serde(default)]
+            cursor: Option<String>,
         }
+        let result = match request.method.as_str() {
+            CATALOGUE_EXTENSION => {
+                let Ok(page) = request
+                    .params_as::<Page>()
+                    .map(|page| page.unwrap_or(Page { cursor: None }))
+                else {
+                    return Err(ErrorData::invalid_params("invalid catalogue request", None));
+                };
+                self.catalogue_page(page.cursor.as_deref(), &context)?
+            }
+            RESOLVE_EXTENSION => {
+                let Ok(Some(resolve)) = request.params_as::<Resolve>() else {
+                    return Err(ErrorData::invalid_params("invalid resolve request", None));
+                };
+                self.resolve(&resolve.path, resolve.cursor.as_deref(), &context)?
+            }
+            _ => return records::acknowledge(&self.deliveries, &self.auth, request),
+        };
         Ok(CustomResult::new(result))
     }
 
@@ -486,21 +579,22 @@ impl ServerHandler for Server {
         request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, ErrorData> {
-        let templates = self
-            .catalogue(|op| self.resources.contains_key(op.name.as_str()))
-            .await?
-            .iter()
-            .filter_map(|op| {
-                self.resources.get(op.name.as_str()).map(|uri| {
-                    let mut template = ResourceTemplate::new(uri.clone(), op.name.to_string())
-                        .with_description(op.description.clone())
-                        .with_mime_type("application/json");
-                    template.title = op.title.clone();
-                    template
-                })
-            })
-            .collect::<Vec<_>>();
-        let (templates, cursor) = self.page("templates", &templates, request, &context)?;
+        let discovery = self.discovery()?;
+        let (page, after) = self.resume("templates", request.and_then(|r| r.cursor).as_deref())?;
+        let entries = self.resource_candidates(after.as_deref()).map(|(op, uri)| {
+            let mut template = ResourceTemplate::new(uri.clone(), op.name.to_string())
+                .with_description(op.description.clone())
+                .with_mime_type("application/json");
+            template.title = op.title.clone();
+            Ok(Entry::admitted_by(
+                discovery,
+                op,
+                op.name.to_string(),
+                template,
+            ))
+        });
+        let (templates, cursor) =
+            self.fill("templates", page, self.response_budget(&context), entries)?;
         let mut result = ListResourceTemplatesResult::with_all_items(templates)
             .with_ttl_ms(0)
             .with_cache_scope(CacheScope::Private);
@@ -513,24 +607,25 @@ impl ServerHandler for Server {
         request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
-        let resources = self
-            .catalogue(|op| self.resources.contains_key(op.name.as_str()))
-            .await?
-            .iter()
-            .filter_map(|op| {
-                self.resources
-                    .get(op.name.as_str())
-                    .filter(|uri| !uri.contains('{'))
-                    .map(|uri| {
-                        let mut resource = Resource::new(uri.clone(), op.name.to_string())
-                            .with_description(op.description.clone())
-                            .with_mime_type("application/json");
-                        resource.title = op.title.clone();
-                        resource
-                    })
-            })
-            .collect::<Vec<_>>();
-        let (resources, cursor) = self.page("resources", &resources, request, &context)?;
+        let discovery = self.discovery()?;
+        let (page, after) = self.resume("resources", request.and_then(|r| r.cursor).as_deref())?;
+        let entries = self
+            .resource_candidates(after.as_deref())
+            .filter(|(_, uri)| !uri.contains('{'))
+            .map(|(op, uri)| {
+                let mut resource = Resource::new(uri.clone(), op.name.to_string())
+                    .with_description(op.description.clone())
+                    .with_mime_type("application/json");
+                resource.title = op.title.clone();
+                Ok(Entry::admitted_by(
+                    discovery,
+                    op,
+                    op.name.to_string(),
+                    resource,
+                ))
+            });
+        let (resources, cursor) =
+            self.fill("resources", page, self.response_budget(&context), entries)?;
         let mut result = ListResourcesResult::with_all_items(resources)
             .with_ttl_ms(0)
             .with_cache_scope(CacheScope::Private);
@@ -543,9 +638,12 @@ impl ServerHandler for Server {
         request: ReadResourceRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
-        let operations = self
-            .catalogue(|op| self.resources.contains_key(op.name.as_str()))
-            .await?;
+        let discovery = self.discovery()?;
+        let operations: Vec<&Operation> = self
+            .resource_candidates(None)
+            .filter(|(op, _)| discovery.admits(op))
+            .map(|(op, _)| op)
+            .collect();
         let exact = operations.iter().any(|op| {
             self.resources.get(op.name.as_str()).map(String::as_str) == Some(request.uri.as_str())
         });
@@ -558,7 +656,7 @@ impl ServerHandler for Server {
                 continue;
             }
             if self.resources.contains_key(op.name.as_str()) {
-                let template = resource::Template::parse(&op, &self.resources[op.name.as_str()])
+                let template = resource::Template::parse(op, &self.resources[op.name.as_str()])
                     .map_err(protocol_refusal)?;
                 if let Some(input) = template.bind(&request.uri) {
                     if matched.is_some() {
@@ -610,6 +708,7 @@ impl ServerHandler for Server {
 fn clapham_extensions() -> ExtensionCapabilities {
     ExtensionCapabilities::from([
         (CATALOGUE_EXTENSION.to_owned(), JsonObject::new()),
+        (RESOLVE_EXTENSION.to_owned(), JsonObject::new()),
         (RECORDS_EXTENSION.to_owned(), JsonObject::new()),
     ])
 }

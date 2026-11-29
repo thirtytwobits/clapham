@@ -308,6 +308,8 @@ async fn server_backed_cli_keeps_selection_and_stops_before_pre_cancelled_or_zer
         .unwrap();
     assert!(
         !cli.command()
+            .await
+            .unwrap()
             .get_subcommands()
             .any(|command| command.get_name() == "clapham")
     );

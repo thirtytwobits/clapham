@@ -64,12 +64,25 @@ a record that arrives while the call holds another is counted.
 
 ## CLI daemon mode
 
-The CLI's daemon mode is Clapham's MCP client. `McpBackend` reads the catalogue through the
-catalogue extension, `io.github.thirtytwobits.clapham/catalogue`, which the server declares in
-`server/discover`. A request of that name, with an optional `cursor`, returns
-`{operations, nextCursor?}`: one page of the descriptors admitted to the caller from the
-server's selection, bounded as `tools/list` is and read through `clapham.describe` whether or
-not the selection exposes it. `McpBackend` calls each operation as `tools/call`, with its input as arguments and
+The CLI's daemon mode is Clapham's MCP client. The server declares two catalogue extensions in
+`server/discover`, and both list what `clapham.describe` would list to the caller, whether or
+not the server's selection exposes it.
+
+- `io.github.thirtytwobits.clapham/catalogue`, with an optional `cursor`, returns
+  `{operations, nextCursor?}`: one page of the admitted descriptors, bounded as `tools/list` is.
+- `io.github.thirtytwobits.clapham/catalogue/resolve`, with `path`, an array of name segments,
+  returns `{depth, operation?, children, nextCursor?}`: the deepest admitted node along `path`,
+  its descriptor when it is an operation, and one page of its admitted children, each
+  `{segment, operation, group, title?, description?}`. A request with a `cursor` returns the
+  next page of children.
+
+A cursor names the server's selection revision and the last entry it returned. Each page
+reflects admission when it is served: an operation whose admission changes during a read may
+appear or be missing, no entry is repeated, and none that stays admitted is skipped.
+
+An invocation resolves the command its arguments name with one resolve request; completions
+read the whole catalogue. Against a server that does not declare the resolve extension,
+`McpBackend` reads the whole catalogue instead. `McpBackend` calls each operation as `tools/call`, with its input as arguments and
 `--dry-run` as `io.github.thirtytwobits.clapham/preview` in request `_meta`. Records arrive under
 the records extension and print as NDJSON, each acknowledged after the output sink accepts it.
 A tool result marked as a refusal is that refusal; an error outcome stays an outcome whatever

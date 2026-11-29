@@ -781,6 +781,98 @@ pub fn clapham::Cancellation::__clone_box(&self, dyn_clone::sealed::Private) -> 
 impl<T> typenum::type_operators::Same for clapham::Cancellation
 pub type clapham::Cancellation::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Cancellation where T: ?core::marker::Sized
+pub struct clapham::Candidate<'a>(_)
+impl clapham::Candidate<'_>
+pub fn clapham::Candidate<'_>::admit(self) -> core::option::Option<clapham::Child>
+pub fn clapham::Candidate<'_>::bound(&self) -> clapham::Child
+pub fn clapham::Candidate<'_>::segment(&self) -> &str
+impl core::fmt::Debug for clapham::Candidate<'_>
+pub fn clapham::Candidate<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Freeze for clapham::Candidate<'a>
+impl<'a> core::marker::Send for clapham::Candidate<'a>
+impl<'a> core::marker::Sync for clapham::Candidate<'a>
+impl<'a> core::marker::Unpin for clapham::Candidate<'a>
+impl<'a> core::marker::UnsafeUnpin for clapham::Candidate<'a>
+impl<'a> !core::panic::unwind_safe::RefUnwindSafe for clapham::Candidate<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for clapham::Candidate<'a>
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::Candidate<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::Candidate<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::Candidate<'a> where U: core::convert::From<T>
+pub fn clapham::Candidate<'a>::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::Candidate<'a> where U: core::convert::Into<T>
+pub type clapham::Candidate<'a>::Error = never
+pub fn clapham::Candidate<'a>::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::Candidate<'a> where U: core::convert::TryFrom<T>
+pub type clapham::Candidate<'a>::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::Candidate<'a>::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for clapham::Candidate<'a> where T: 'static + ?core::marker::Sized
+pub fn clapham::Candidate<'a>::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::Candidate<'a> where T: ?core::marker::Sized
+pub fn clapham::Candidate<'a>::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::Candidate<'a> where T: ?core::marker::Sized
+pub fn clapham::Candidate<'a>::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for clapham::Candidate<'a>
+pub fn clapham::Candidate<'a>::from(T) -> T
+impl<T> typenum::type_operators::Same for clapham::Candidate<'a>
+pub type clapham::Candidate<'a>::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Candidate<'a> where T: ?core::marker::Sized
+pub struct clapham::Child
+pub clapham::Child::description: core::option::Option<alloc::string::String>
+pub clapham::Child::group: bool
+pub clapham::Child::operation: bool
+pub clapham::Child::segment: alloc::string::String
+pub clapham::Child::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for clapham::Child
+pub fn clapham::Child::clone(&self) -> Self
+impl core::cmp::Eq for clapham::Child
+impl core::cmp::PartialEq for clapham::Child
+pub fn clapham::Child::eq(&self, &Self) -> bool
+impl core::fmt::Debug for clapham::Child
+pub fn clapham::Child::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for clapham::Child
+impl serde_core::ser::Serialize for clapham::Child
+pub fn clapham::Child::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for clapham::Child
+pub fn clapham::Child::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for clapham::Child
+impl core::marker::Send for clapham::Child
+impl core::marker::Sync for clapham::Child
+impl core::marker::Unpin for clapham::Child
+impl core::marker::UnsafeUnpin for clapham::Child
+impl core::panic::unwind_safe::RefUnwindSafe for clapham::Child
+impl core::panic::unwind_safe::UnwindSafe for clapham::Child
+impl<Q, K> equivalent::Equivalent<K> for clapham::Child where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+pub fn clapham::Child::equivalent(&self, &K) -> bool
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::Child where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::Child where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::Child where U: core::convert::From<T>
+pub fn clapham::Child::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::Child where U: core::convert::Into<T>
+pub type clapham::Child::Error = never
+pub fn clapham::Child::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::Child where U: core::convert::TryFrom<T>
+pub type clapham::Child::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::Child::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham::Child where T: core::clone::Clone
+pub type clapham::Child::Owned = T
+pub fn clapham::Child::clone_into(&self, &mut T)
+pub fn clapham::Child::to_owned(&self) -> T
+impl<T> core::any::Any for clapham::Child where T: 'static + ?core::marker::Sized
+pub fn clapham::Child::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::Child where T: ?core::marker::Sized
+pub fn clapham::Child::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::Child where T: ?core::marker::Sized
+pub fn clapham::Child::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham::Child where T: core::clone::Clone
+pub unsafe fn clapham::Child::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham::Child
+pub fn clapham::Child::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham::Child where T: core::clone::Clone
+pub fn clapham::Child::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> serde_core::de::DeserializeOwned for clapham::Child where T: for<'de> serde_core::de::Deserialize<'de>
+impl<T> typenum::type_operators::Same for clapham::Child
+pub type clapham::Child::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Child where T: ?core::marker::Sized
 pub struct clapham::CliSettings
 pub clapham::CliSettings::confirm: bool
 pub clapham::CliSettings::positional: core::option::Option<alloc::vec::Vec<alloc::string::String>>
@@ -930,6 +1022,7 @@ pub struct clapham::ComposedSet
 impl clapham::ComposedSet
 pub fn clapham::ComposedSet::all(&self) -> clapham::Selection
 pub async fn clapham::ComposedSet::call(&self, &clapham::Selection, clapham::OAuthContext, &str, serde_json::value::Value, clapham::RecordSink, clapham::Cancellation, bool) -> clapham::CallResult
+pub fn clapham::ComposedSet::discovery<'a>(&'a self, &'a clapham::Selection, &'a clapham::OAuthContext) -> core::result::Result<clapham::Discovery<'a>, clapham::Refusal>
 pub fn clapham::ComposedSet::select<I, S>(&self, I) -> core::result::Result<clapham::Selection, clapham::Refusal> where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::AsRef<str>
 impl clapham::ComposedSet
 pub fn clapham::ComposedSet::bounds(&self) -> &clapham::Bounds
@@ -1168,6 +1261,57 @@ pub fn clapham::ConversionFailure::from(T) -> T
 impl<T> typenum::type_operators::Same for clapham::ConversionFailure
 pub type clapham::ConversionFailure::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::ConversionFailure where T: ?core::marker::Sized
+pub struct clapham::Discovery<'a>
+impl<'a> clapham::Discovery<'a>
+pub fn clapham::Discovery<'a>::admits(&self, &clapham::Operation) -> bool
+pub fn clapham::Discovery<'a>::admitted(self) -> impl core::iter::traits::iterator::Iterator<Item = &'a clapham::Operation> + 'a
+pub fn clapham::Discovery<'a>::admitted_after<'b>(self, &'b str) -> impl core::iter::traits::iterator::Iterator<Item = &'a clapham::Operation> + 'b where 'a: 'b
+pub fn clapham::Discovery<'a>::candidates(self, &str, core::option::Option<&str>) -> impl core::iter::traits::iterator::Iterator<Item = clapham::Candidate<'a>> + 'a
+pub fn clapham::Discovery<'a>::children(self, &str, core::option::Option<&str>) -> impl core::iter::traits::iterator::Iterator<Item = clapham::Child> + 'a
+pub fn clapham::Discovery<'a>::locate<S: core::convert::AsRef<str>>(self, &[S]) -> clapham::Located<'a>
+impl core::fmt::Debug for clapham::Discovery<'_>
+pub fn clapham::Discovery<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::clone::Clone for clapham::Discovery<'a>
+pub fn clapham::Discovery<'a>::clone(&self) -> Self
+impl<'a> core::marker::Copy for clapham::Discovery<'a>
+impl<'a> core::marker::Freeze for clapham::Discovery<'a>
+impl<'a> core::marker::Send for clapham::Discovery<'a>
+impl<'a> core::marker::Sync for clapham::Discovery<'a>
+impl<'a> core::marker::Unpin for clapham::Discovery<'a>
+impl<'a> core::marker::UnsafeUnpin for clapham::Discovery<'a>
+impl<'a> !core::panic::unwind_safe::RefUnwindSafe for clapham::Discovery<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for clapham::Discovery<'a>
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::Discovery<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::Discovery<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::Discovery<'a> where U: core::convert::From<T>
+pub fn clapham::Discovery<'a>::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::Discovery<'a> where U: core::convert::Into<T>
+pub type clapham::Discovery<'a>::Error = never
+pub fn clapham::Discovery<'a>::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::Discovery<'a> where U: core::convert::TryFrom<T>
+pub type clapham::Discovery<'a>::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::Discovery<'a>::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham::Discovery<'a> where T: core::clone::Clone
+pub type clapham::Discovery<'a>::Owned = T
+pub fn clapham::Discovery<'a>::clone_into(&self, &mut T)
+pub fn clapham::Discovery<'a>::to_owned(&self) -> T
+impl<T> core::any::Any for clapham::Discovery<'a> where T: 'static + ?core::marker::Sized
+pub fn clapham::Discovery<'a>::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::Discovery<'a> where T: ?core::marker::Sized
+pub fn clapham::Discovery<'a>::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::Discovery<'a> where T: ?core::marker::Sized
+pub fn clapham::Discovery<'a>::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham::Discovery<'a> where T: core::clone::Clone
+pub unsafe fn clapham::Discovery<'a>::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham::Discovery<'a>
+pub fn clapham::Discovery<'a>::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham::Discovery<'a> where T: core::clone::Clone
+pub fn clapham::Discovery<'a>::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> outref::AsOut<T> for clapham::Discovery<'a> where T: core::marker::Copy
+pub fn clapham::Discovery<'a>::as_out(&mut self) -> outref::Out<'_, T>
+impl<T> typenum::type_operators::Same for clapham::Discovery<'a>
+pub type clapham::Discovery<'a>::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Discovery<'a> where T: ?core::marker::Sized
 pub struct clapham::Exposure
 pub clapham::Exposure::cli: clapham::CliSettings
 pub clapham::Exposure::expose_as: core::option::Option<alloc::string::String>
@@ -1238,6 +1382,39 @@ impl<T> serde_core::de::DeserializeOwned for clapham::Exposure where T: for<'de>
 impl<T> typenum::type_operators::Same for clapham::Exposure
 pub type clapham::Exposure::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Exposure where T: ?core::marker::Sized
+pub struct clapham::InputSchema(_)
+impl clapham::InputSchema
+pub fn clapham::InputSchema::validate(&self, &serde_json::value::Value) -> core::result::Result<(), clapham::Refusal>
+impl core::fmt::Debug for clapham::InputSchema
+pub fn clapham::InputSchema::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for clapham::InputSchema
+impl core::marker::Send for clapham::InputSchema
+impl core::marker::Sync for clapham::InputSchema
+impl core::marker::Unpin for clapham::InputSchema
+impl core::marker::UnsafeUnpin for clapham::InputSchema
+impl !core::panic::unwind_safe::RefUnwindSafe for clapham::InputSchema
+impl !core::panic::unwind_safe::UnwindSafe for clapham::InputSchema
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::InputSchema where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::InputSchema where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::InputSchema where U: core::convert::From<T>
+pub fn clapham::InputSchema::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::InputSchema where U: core::convert::Into<T>
+pub type clapham::InputSchema::Error = never
+pub fn clapham::InputSchema::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::InputSchema where U: core::convert::TryFrom<T>
+pub type clapham::InputSchema::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::InputSchema::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for clapham::InputSchema where T: 'static + ?core::marker::Sized
+pub fn clapham::InputSchema::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::InputSchema where T: ?core::marker::Sized
+pub fn clapham::InputSchema::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::InputSchema where T: ?core::marker::Sized
+pub fn clapham::InputSchema::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for clapham::InputSchema
+pub fn clapham::InputSchema::from(T) -> T
+impl<T> typenum::type_operators::Same for clapham::InputSchema
+pub type clapham::InputSchema::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::InputSchema where T: ?core::marker::Sized
 pub struct clapham::InvalidBounds
 impl core::clone::Clone for clapham::InvalidBounds
 pub fn clapham::InvalidBounds::clone(&self) -> Self
@@ -1348,6 +1525,55 @@ pub fn clapham::InvalidOperationName::as_out(&mut self) -> outref::Out<'_, T>
 impl<T> typenum::type_operators::Same for clapham::InvalidOperationName
 pub type clapham::InvalidOperationName::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::InvalidOperationName where T: ?core::marker::Sized
+pub struct clapham::Located<'a>
+pub clapham::Located::depth: usize
+pub clapham::Located::operation: core::option::Option<&'a clapham::Operation>
+impl<'a> core::clone::Clone for clapham::Located<'a>
+pub fn clapham::Located<'a>::clone(&self) -> Self
+impl<'a> core::cmp::PartialEq for clapham::Located<'a>
+pub fn clapham::Located<'a>::eq(&self, &Self) -> bool
+impl<'a> core::fmt::Debug for clapham::Located<'a>
+pub fn clapham::Located<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for clapham::Located<'a>
+impl<'a> core::marker::StructuralPartialEq for clapham::Located<'a>
+impl<'a> core::marker::Freeze for clapham::Located<'a>
+impl<'a> core::marker::Send for clapham::Located<'a>
+impl<'a> core::marker::Sync for clapham::Located<'a>
+impl<'a> core::marker::Unpin for clapham::Located<'a>
+impl<'a> core::marker::UnsafeUnpin for clapham::Located<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for clapham::Located<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for clapham::Located<'a>
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::Located<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::Located<'a> where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::Located<'a> where U: core::convert::From<T>
+pub fn clapham::Located<'a>::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::Located<'a> where U: core::convert::Into<T>
+pub type clapham::Located<'a>::Error = never
+pub fn clapham::Located<'a>::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::Located<'a> where U: core::convert::TryFrom<T>
+pub type clapham::Located<'a>::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::Located<'a>::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham::Located<'a> where T: core::clone::Clone
+pub type clapham::Located<'a>::Owned = T
+pub fn clapham::Located<'a>::clone_into(&self, &mut T)
+pub fn clapham::Located<'a>::to_owned(&self) -> T
+impl<T> core::any::Any for clapham::Located<'a> where T: 'static + ?core::marker::Sized
+pub fn clapham::Located<'a>::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::Located<'a> where T: ?core::marker::Sized
+pub fn clapham::Located<'a>::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::Located<'a> where T: ?core::marker::Sized
+pub fn clapham::Located<'a>::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham::Located<'a> where T: core::clone::Clone
+pub unsafe fn clapham::Located<'a>::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham::Located<'a>
+pub fn clapham::Located<'a>::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham::Located<'a> where T: core::clone::Clone
+pub fn clapham::Located<'a>::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> outref::AsOut<T> for clapham::Located<'a> where T: core::marker::Copy
+pub fn clapham::Located<'a>::as_out(&mut self) -> outref::Out<'_, T>
+impl<T> typenum::type_operators::Same for clapham::Located<'a>
+pub type clapham::Located<'a>::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Located<'a> where T: ?core::marker::Sized
 pub struct clapham::OAuthContext
 impl clapham::OAuthContext
 pub fn clapham::OAuthContext::audience(&self) -> &str
@@ -1487,6 +1713,8 @@ pub clapham::Operation::refusals: alloc::collections::btree::map::BTreeMap<alloc
 pub clapham::Operation::scopes: alloc::vec::Vec<alloc::string::String>
 pub clapham::Operation::streams: bool
 pub clapham::Operation::title: core::option::Option<alloc::string::String>
+impl clapham::Operation
+pub fn clapham::Operation::compile_input(&self, &clapham::Bounds) -> core::result::Result<clapham::InputSchema, clapham::CompositionError>
 impl core::clone::Clone for clapham::Operation
 pub fn clapham::Operation::clone(&self) -> Self
 impl core::cmp::PartialEq for clapham::Operation
@@ -1860,6 +2088,60 @@ impl<T> serde_core::de::DeserializeOwned for clapham::Requirements where T: for<
 impl<T> typenum::type_operators::Same for clapham::Requirements
 pub type clapham::Requirements::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Requirements where T: ?core::marker::Sized
+pub struct clapham::Resolution
+pub clapham::Resolution::children: alloc::vec::Vec<clapham::Child>
+pub clapham::Resolution::depth: usize
+pub clapham::Resolution::operation: core::option::Option<clapham::Operation>
+impl clapham::Resolution
+pub fn clapham::Resolution::from_catalogue<S: core::convert::AsRef<str>>(impl core::iter::traits::collect::IntoIterator<Item = clapham::Operation>, &[S]) -> Self
+impl core::clone::Clone for clapham::Resolution
+pub fn clapham::Resolution::clone(&self) -> Self
+impl core::cmp::PartialEq for clapham::Resolution
+pub fn clapham::Resolution::eq(&self, &Self) -> bool
+impl core::fmt::Debug for clapham::Resolution
+pub fn clapham::Resolution::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for clapham::Resolution
+impl serde_core::ser::Serialize for clapham::Resolution
+pub fn clapham::Resolution::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for clapham::Resolution
+pub fn clapham::Resolution::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for clapham::Resolution
+impl core::marker::Send for clapham::Resolution
+impl core::marker::Sync for clapham::Resolution
+impl core::marker::Unpin for clapham::Resolution
+impl core::marker::UnsafeUnpin for clapham::Resolution
+impl core::panic::unwind_safe::RefUnwindSafe for clapham::Resolution
+impl core::panic::unwind_safe::UnwindSafe for clapham::Resolution
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::Resolution where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::Resolution where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::Resolution where U: core::convert::From<T>
+pub fn clapham::Resolution::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::Resolution where U: core::convert::Into<T>
+pub type clapham::Resolution::Error = never
+pub fn clapham::Resolution::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::Resolution where U: core::convert::TryFrom<T>
+pub type clapham::Resolution::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::Resolution::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham::Resolution where T: core::clone::Clone
+pub type clapham::Resolution::Owned = T
+pub fn clapham::Resolution::clone_into(&self, &mut T)
+pub fn clapham::Resolution::to_owned(&self) -> T
+impl<T> core::any::Any for clapham::Resolution where T: 'static + ?core::marker::Sized
+pub fn clapham::Resolution::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::Resolution where T: ?core::marker::Sized
+pub fn clapham::Resolution::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::Resolution where T: ?core::marker::Sized
+pub fn clapham::Resolution::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham::Resolution where T: core::clone::Clone
+pub unsafe fn clapham::Resolution::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham::Resolution
+pub fn clapham::Resolution::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham::Resolution where T: core::clone::Clone
+pub fn clapham::Resolution::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> serde_core::de::DeserializeOwned for clapham::Resolution where T: for<'de> serde_core::de::Deserialize<'de>
+impl<T> typenum::type_operators::Same for clapham::Resolution
+pub type clapham::Resolution::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Resolution where T: ?core::marker::Sized
 pub struct clapham::ResourcePolicy
 impl clapham::ResourcePolicy
 pub fn clapham::ResourcePolicy::typed<I, F, Fut>(F) -> Self where I: schemars::JsonSchema + serde_core::de::DeserializeOwned + core::marker::Send + 'static, F: core::ops::function::Fn(clapham::OAuthContext, I) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), clapham::Refusal>> + core::marker::Send + 'static
@@ -1955,6 +2237,7 @@ pub struct clapham::Selection
 impl clapham::Selection
 pub fn clapham::Selection::contains(&self, &str) -> bool
 pub fn clapham::Selection::operations(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = &clapham::Operation>
+pub fn clapham::Selection::range<R: core::ops::range::RangeBounds<str>>(&self, R) -> impl core::iter::traits::iterator::Iterator<Item = &clapham::Operation>
 pub fn clapham::Selection::revision(&self) -> &str
 impl core::clone::Clone for clapham::Selection
 pub fn clapham::Selection::clone(&self) -> Self

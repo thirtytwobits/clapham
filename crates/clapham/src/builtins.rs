@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    Admission, Call, CallResult, Category, Effect, Gate, Handler, Locality, Operation, Outcome,
-    Refusal, Selection,
+    Call, CallResult, Category, Effect, Gate, Handler, Locality, Operation, Outcome, Refusal,
+    Selection,
 };
 
 /// The catalogue returned by `clapham.describe`.
@@ -109,13 +109,7 @@ impl Describe {
             let operation = candidates
                 .into_iter()
                 .find(|operation| operation.name.as_str() == name)
-                .filter(|operation| {
-                    operation
-                        .scopes
-                        .iter()
-                        .all(|scope| call.auth.has_scope(scope))
-                        && self.gate.admit(&call.auth, operation) == Admission::Allow
-                })
+                .filter(|operation| crate::selection::admits(&*self.gate, &call.auth, operation))
                 .ok_or_else(|| {
                     Refusal::new(
                         "unknown_operation",
@@ -127,13 +121,7 @@ impl Describe {
         } else {
             let operations: Vec<_> = candidates
                 .into_iter()
-                .filter(|operation| {
-                    operation
-                        .scopes
-                        .iter()
-                        .all(|scope| call.auth.has_scope(scope))
-                        && self.gate.admit(&call.auth, operation) == Admission::Allow
-                })
+                .filter(|operation| crate::selection::admits(&*self.gate, &call.auth, operation))
                 .collect();
             bounded_outcome(&operations, self.message_bytes)
         }
