@@ -1,4 +1,63 @@
 pub mod clapham_mcp_server
+pub struct clapham_mcp_server::Attachment
+impl clapham_mcp_server::Attachment
+pub fn clapham_mcp_server::Attachment::name(&self) -> &str
+impl core::clone::Clone for clapham_mcp_server::Attachment
+pub fn clapham_mcp_server::Attachment::clone(&self) -> Self
+impl core::cmp::Eq for clapham_mcp_server::Attachment
+impl core::cmp::PartialEq for clapham_mcp_server::Attachment
+pub fn clapham_mcp_server::Attachment::eq(&self, &Self) -> bool
+impl core::fmt::Debug for clapham_mcp_server::Attachment
+pub fn clapham_mcp_server::Attachment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for clapham_mcp_server::Attachment
+impl core::marker::Freeze for clapham_mcp_server::Attachment
+impl core::marker::Send for clapham_mcp_server::Attachment
+impl core::marker::Sync for clapham_mcp_server::Attachment
+impl core::marker::Unpin for clapham_mcp_server::Attachment
+impl core::marker::UnsafeUnpin for clapham_mcp_server::Attachment
+impl core::panic::unwind_safe::RefUnwindSafe for clapham_mcp_server::Attachment
+impl core::panic::unwind_safe::UnwindSafe for clapham_mcp_server::Attachment
+impl<A, B, T> hyper_util::server::conn::auto::HttpServerConnExec<A, B> for clapham_mcp_server::Attachment where B: http_body::Body
+impl<Q, K> equivalent::Equivalent<K> for clapham_mcp_server::Attachment where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+pub fn clapham_mcp_server::Attachment::equivalent(&self, &K) -> bool
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham_mcp_server::Attachment where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham_mcp_server::Attachment where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham_mcp_server::Attachment where U: core::convert::From<T>
+pub fn clapham_mcp_server::Attachment::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham_mcp_server::Attachment where U: core::convert::Into<T>
+pub type clapham_mcp_server::Attachment::Error = never
+pub fn clapham_mcp_server::Attachment::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham_mcp_server::Attachment where U: core::convert::TryFrom<T>
+pub type clapham_mcp_server::Attachment::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham_mcp_server::Attachment::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham_mcp_server::Attachment where T: core::clone::Clone
+pub type clapham_mcp_server::Attachment::Owned = T
+pub fn clapham_mcp_server::Attachment::clone_into(&self, &mut T)
+pub fn clapham_mcp_server::Attachment::to_owned(&self) -> T
+impl<T> axum_core::extract::from_ref::FromRef<T> for clapham_mcp_server::Attachment where T: core::clone::Clone
+pub fn clapham_mcp_server::Attachment::from_ref(&T) -> T
+impl<T> core::any::Any for clapham_mcp_server::Attachment where T: 'static + ?core::marker::Sized
+pub fn clapham_mcp_server::Attachment::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham_mcp_server::Attachment where T: ?core::marker::Sized
+pub fn clapham_mcp_server::Attachment::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham_mcp_server::Attachment where T: ?core::marker::Sized
+pub fn clapham_mcp_server::Attachment::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham_mcp_server::Attachment where T: core::clone::Clone
+pub unsafe fn clapham_mcp_server::Attachment::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham_mcp_server::Attachment
+pub fn clapham_mcp_server::Attachment::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham_mcp_server::Attachment where T: core::clone::Clone
+pub fn clapham_mcp_server::Attachment::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> tower_http::follow_redirect::policy::PolicyExt for clapham_mcp_server::Attachment where T: ?core::marker::Sized
+pub fn clapham_mcp_server::Attachment::and<P, B, E>(self, P) -> tower_http::follow_redirect::policy::and::And<T, P> where T: core::marker::Sized + tower_http::follow_redirect::policy::Policy<B, E>, P: tower_http::follow_redirect::policy::Policy<B, E>
+pub fn clapham_mcp_server::Attachment::or<P, B, E>(self, P) -> tower_http::follow_redirect::policy::or::Or<T, P> where T: core::marker::Sized + tower_http::follow_redirect::policy::Policy<B, E>, P: tower_http::follow_redirect::policy::Policy<B, E>
+impl<T> tracing::instrument::Instrument for clapham_mcp_server::Attachment
+impl<T> tracing::instrument::WithSubscriber for clapham_mcp_server::Attachment
+impl<T> typenum::type_operators::Same for clapham_mcp_server::Attachment
+pub type clapham_mcp_server::Attachment::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham_mcp_server::Attachment where T: ?core::marker::Sized
+impl<V, T> ppv_lite86::types::VZip<V> for clapham_mcp_server::Attachment where V: ppv_lite86::types::MultiLane<T>
+pub fn clapham_mcp_server::Attachment::vzip(self) -> V
 pub struct clapham_mcp_server::Credential
 impl clapham_mcp_server::Credential
 pub fn clapham_mcp_server::Credential::authorization(&self) -> core::option::Option<&str>
@@ -126,6 +185,54 @@ pub type clapham_mcp_server::HttpServer::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham_mcp_server::HttpServer where T: ?core::marker::Sized
 impl<V, T> ppv_lite86::types::VZip<V> for clapham_mcp_server::HttpServer where V: ppv_lite86::types::MultiLane<T>
 pub fn clapham_mcp_server::HttpServer::vzip(self) -> V
+pub struct clapham_mcp_server::LocalListener
+impl clapham_mcp_server::LocalListener
+pub async fn clapham_mcp_server::LocalListener::bind(impl core::convert::Into<std::path::PathBuf>) -> core::io::error::Result<Self>
+pub fn clapham_mcp_server::LocalListener::file(&self) -> &std::path::Path
+pub fn clapham_mcp_server::LocalListener::local_addr(&self) -> core::io::error::Result<core::net::socket_addr::SocketAddr>
+pub async fn clapham_mcp_server::LocalListener::serve(self, clapham_mcp_server::Server, impl clapham_mcp_server::Grantor, clapham::call::Cancellation) -> core::io::error::Result<()>
+pub fn clapham_mcp_server::LocalListener::with_greeting_deadline<F, Fut>(self, core::time::Duration, F) -> Self where F: core::ops::function::Fn(core::time::Duration) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
+pub fn clapham_mcp_server::LocalListener::with_pending(self, usize) -> Self
+impl core::fmt::Debug for clapham_mcp_server::LocalListener
+pub fn clapham_mcp_server::LocalListener::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for clapham_mcp_server::LocalListener
+pub fn clapham_mcp_server::LocalListener::drop(&mut self)
+impl !core::marker::Freeze for clapham_mcp_server::LocalListener
+impl core::marker::Send for clapham_mcp_server::LocalListener
+impl core::marker::Sync for clapham_mcp_server::LocalListener
+impl core::marker::Unpin for clapham_mcp_server::LocalListener
+impl core::marker::UnsafeUnpin for clapham_mcp_server::LocalListener
+impl !core::panic::unwind_safe::RefUnwindSafe for clapham_mcp_server::LocalListener
+impl !core::panic::unwind_safe::UnwindSafe for clapham_mcp_server::LocalListener
+impl<A, B, T> hyper_util::server::conn::auto::HttpServerConnExec<A, B> for clapham_mcp_server::LocalListener where B: http_body::Body
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham_mcp_server::LocalListener where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham_mcp_server::LocalListener where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham_mcp_server::LocalListener where U: core::convert::From<T>
+pub fn clapham_mcp_server::LocalListener::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham_mcp_server::LocalListener where U: core::convert::Into<T>
+pub type clapham_mcp_server::LocalListener::Error = never
+pub fn clapham_mcp_server::LocalListener::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham_mcp_server::LocalListener where U: core::convert::TryFrom<T>
+pub type clapham_mcp_server::LocalListener::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham_mcp_server::LocalListener::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for clapham_mcp_server::LocalListener where T: 'static + ?core::marker::Sized
+pub fn clapham_mcp_server::LocalListener::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham_mcp_server::LocalListener where T: ?core::marker::Sized
+pub fn clapham_mcp_server::LocalListener::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham_mcp_server::LocalListener where T: ?core::marker::Sized
+pub fn clapham_mcp_server::LocalListener::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for clapham_mcp_server::LocalListener
+pub fn clapham_mcp_server::LocalListener::from(T) -> T
+impl<T> tower_http::follow_redirect::policy::PolicyExt for clapham_mcp_server::LocalListener where T: ?core::marker::Sized
+pub fn clapham_mcp_server::LocalListener::and<P, B, E>(self, P) -> tower_http::follow_redirect::policy::and::And<T, P> where T: core::marker::Sized + tower_http::follow_redirect::policy::Policy<B, E>, P: tower_http::follow_redirect::policy::Policy<B, E>
+pub fn clapham_mcp_server::LocalListener::or<P, B, E>(self, P) -> tower_http::follow_redirect::policy::or::Or<T, P> where T: core::marker::Sized + tower_http::follow_redirect::policy::Policy<B, E>, P: tower_http::follow_redirect::policy::Policy<B, E>
+impl<T> tracing::instrument::Instrument for clapham_mcp_server::LocalListener
+impl<T> tracing::instrument::WithSubscriber for clapham_mcp_server::LocalListener
+impl<T> typenum::type_operators::Same for clapham_mcp_server::LocalListener
+pub type clapham_mcp_server::LocalListener::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham_mcp_server::LocalListener where T: ?core::marker::Sized
+impl<V, T> ppv_lite86::types::VZip<V> for clapham_mcp_server::LocalListener where V: ppv_lite86::types::MultiLane<T>
+pub fn clapham_mcp_server::LocalListener::vzip(self) -> V
 pub struct clapham_mcp_server::OAuthIntrospector
 impl clapham_mcp_server::OAuthIntrospector
 pub fn clapham_mcp_server::OAuthIntrospector::new(clapham::auth::OAuthResource, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
@@ -266,6 +373,7 @@ pub fn clapham_mcp_server::Server::vzip(self) -> V
 pub const clapham_mcp_server::ACKNOWLEDGE_REQUEST: &str
 pub const clapham_mcp_server::CATALOGUE_EXTENSION: &str
 pub const clapham_mcp_server::EFFECT_META_KEY: &str
+pub const clapham_mcp_server::LOCAL_PROTOCOL: &str
 pub const clapham_mcp_server::PREVIEW_META_KEY: &str
 pub const clapham_mcp_server::RECORDS_EXTENSION: &str
 pub const clapham_mcp_server::RECORD_NOTIFICATION: &str
@@ -277,4 +385,10 @@ impl clapham_mcp_server::Authenticator for clapham_mcp_server::OAuthIntrospector
 pub fn clapham_mcp_server::OAuthIntrospector::authenticate<'a>(&'a self, &'a clapham_mcp_server::Credential) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::option::Option<clapham::auth::OAuthContext>> + core::marker::Send + 'a)>>
 impl<F> clapham_mcp_server::Authenticator for F where F: core::ops::function::Fn(&clapham_mcp_server::Credential) -> core::option::Option<clapham::auth::OAuthContext> + core::marker::Send + core::marker::Sync + 'static
 pub fn F::authenticate<'a>(&'a self, &'a clapham_mcp_server::Credential) -> clapham_mcp_server::AuthenticationFuture<'a>
+pub trait clapham_mcp_server::Grantor: core::marker::Send + core::marker::Sync + 'static
+pub fn clapham_mcp_server::Grantor::grant<'a>(&'a self, &'a clapham_mcp_server::Attachment) -> clapham_mcp_server::GrantFuture<'a>
+impl<F> clapham_mcp_server::Grantor for F where F: core::ops::function::Fn(&clapham_mcp_server::Attachment) -> core::option::Option<clapham::auth::OAuthContext> + core::marker::Send + core::marker::Sync + 'static
+pub fn F::grant<'a>(&'a self, &'a clapham_mcp_server::Attachment) -> clapham_mcp_server::GrantFuture<'a>
+pub fn clapham_mcp_server::valid_attachment_name(&str) -> bool
 pub type clapham_mcp_server::AuthenticationFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::option::Option<clapham::auth::OAuthContext>> + core::marker::Send + 'a)>>
+pub type clapham_mcp_server::GrantFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::option::Option<clapham::auth::OAuthContext>> + core::marker::Send + 'a)>>

@@ -2,6 +2,8 @@
 
 mod backend;
 pub use backend::{Backend, BackendFuture, McpBackend, RemoteCli};
+mod local;
+pub use local::{bridge, bridge_io};
 mod input;
 mod output;
 mod process;

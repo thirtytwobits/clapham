@@ -303,6 +303,8 @@ impl clapham_cli::McpBackend
 pub async fn clapham_cli::McpBackend::http(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, clapham::refusal::Refusal>
 pub fn clapham_cli::McpBackend::new(clapham_mcp_client::connection::McpConnection) -> Self
 pub async fn clapham_cli::McpBackend::stdio<R, W>(R, W) -> core::result::Result<Self, clapham::refusal::Refusal> where R: tokio::io::async_read::AsyncRead + core::marker::Unpin + core::marker::Send + 'static, W: tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
+impl clapham_cli::McpBackend
+pub async fn clapham_cli::McpBackend::local(impl core::convert::AsRef<std::path::Path>, &str) -> core::result::Result<Self, clapham::refusal::Refusal>
 impl clapham_cli::Backend for clapham_cli::McpBackend
 pub fn clapham_cli::McpBackend::call(&self, clapham_cli::Invocation, clapham::call::RecordSink, clapham::call::Cancellation) -> clapham_cli::BackendFuture<'_, clapham::call::Outcome>
 pub fn clapham_cli::McpBackend::catalogue(&self) -> clapham_cli::BackendFuture<'_, alloc::vec::Vec<clapham::operation::Operation>>
@@ -475,6 +477,8 @@ impl clapham_cli::Backend for clapham_cli::McpBackend
 pub fn clapham_cli::McpBackend::call(&self, clapham_cli::Invocation, clapham::call::RecordSink, clapham::call::Cancellation) -> clapham_cli::BackendFuture<'_, clapham::call::Outcome>
 pub fn clapham_cli::McpBackend::catalogue(&self) -> clapham_cli::BackendFuture<'_, alloc::vec::Vec<clapham::operation::Operation>>
 pub fn clapham_cli::McpBackend::resolve(&self, alloc::vec::Vec<alloc::string::String>) -> clapham_cli::BackendFuture<'_, clapham::resolution::Resolution>
+pub async fn clapham_cli::bridge(impl core::convert::AsRef<std::path::Path>, &str) -> core::result::Result<(), clapham::refusal::Refusal>
+pub async fn clapham_cli::bridge_io<R, W>(impl core::convert::AsRef<std::path::Path>, &str, R, W) -> core::result::Result<(), clapham::refusal::Refusal> where R: tokio::io::async_read::AsyncRead + core::marker::Unpin, W: tokio::io::async_write::AsyncWrite + core::marker::Unpin
 pub fn clapham_cli::envelope_schema() -> schemars::schema::Schema
 pub fn clapham_cli::write_refusal(&clapham::refusal::Refusal, impl core::io::write::Write) -> u8
 pub type clapham_cli::BackendFuture<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<T, clapham::refusal::Refusal>> + core::marker::Send + 'a)>>

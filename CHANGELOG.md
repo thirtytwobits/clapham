@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A local attachment for MCP clients of a host that is already running. `LocalListener`
+  publishes a loopback endpoint and token in a file, checks each connection's
+  `CLAPHAM-LOCAL/1` greeting and serves it under the authority a `Grantor` builds from its
+  `Attachment`. `McpBackend::local` connects the CLI to it, and `bridge` and `bridge_io` carry
+  MCP between standard streams and the attachment.
+
 ## 0.9.0
 
 ### Breaking

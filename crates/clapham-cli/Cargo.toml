@@ -10,7 +10,7 @@ readme = "README.md"
 
 [dependencies]
 serde = { version="1", features=["derive"] }
-tokio = { version = "1", features = ["macros", "rt", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt", "io-util", "io-std", "net"] }
 clapham.workspace = true
 clapham-mcp-client.workspace = true
 clap = { version = "4.6.7", default-features = false, features = ["std", "string", "help", "usage", "error-context"] }

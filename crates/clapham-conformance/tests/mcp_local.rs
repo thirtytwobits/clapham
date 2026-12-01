@@ -1,0 +1,346 @@
+//! A local attachment to a host that is already running: the endpoint file, the greeting,
+//! the host's grant, and the CLI's backend and bridge.
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use clapham::{
+    Bounds, Call, Cancellation, Category, ComposedSet, Configuration, Contribution, Evidence,
+    Exposure, OAuthContext, Operation, Outcome, RecordSink,
+};
+use clapham_cli::{Backend, Invocation, McpBackend};
+use clapham_mcp_server::{Attachment, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, Server};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    sync::{Notify, oneshot},
+};
+
+const ISSUER: &str = "https://identity.example.com";
+const AUDIENCE: &str = "https://lists.example.com";
+
+/// A list operation that reports the subject it was called under.
+fn set() -> ComposedSet {
+    let descriptor: Operation = serde_json::from_value(json!({
+        "name":"lists.subject","description":"Return the caller's subject.",
+        "input":{"type":"object"},"effect":"query","locality":"workspace","preview":false,
+        "idempotent":true,"open_world":false,
+    }))
+    .unwrap();
+    let lists = Contribution::new("lists").operation(descriptor, |call: Call| async move {
+        Ok(Outcome::new(json!(call.auth.subject())))
+    });
+    Configuration::new(ISSUER, AUDIENCE)
+        .provider("lists", lists)
+        .expose(Exposure::new("lists", "lists.subject"))
+        .compose(Bounds::default())
+        .unwrap()
+}
+
+fn agent(attachment: &Attachment) -> OAuthContext {
+    OAuthContext::from_verified(
+        ISSUER,
+        AUDIENCE,
+        format!("agent:{}", attachment.name()),
+        std::iter::empty::<String>(),
+    )
+}
+
+/// An endpoint file path of this test's own.
+fn endpoint(test: &str) -> PathBuf {
+    let file =
+        std::env::temp_dir().join(format!("clapham-local-{}-{test}.json", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    file
+}
+
+/// Records each attachment the grantor is asked about.
+#[derive(Clone, Default)]
+struct Asked(Arc<Mutex<Vec<String>>>);
+
+impl Asked {
+    fn grantor(&self) -> impl Grantor + use<> {
+        let asked = self.0.clone();
+        move |attachment: &Attachment| {
+            asked.lock().unwrap().push(attachment.name().to_owned());
+            Some(agent(attachment))
+        }
+    }
+    fn names(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct Host {
+    file: PathBuf,
+    shutdown: Cancellation,
+    served: tokio::task::JoinHandle<std::io::Result<()>>,
+}
+
+impl Host {
+    async fn stop(self) {
+        self.shutdown.cancel();
+        self.served.await.unwrap().unwrap();
+        assert!(
+            !self.file.exists(),
+            "the endpoint file outlived its listener"
+        );
+    }
+}
+
+fn host(listener: LocalListener, grantor: impl Grantor) -> Host {
+    let file = listener.file().to_owned();
+    let shutdown = Cancellation::new();
+    let server = Server::new(set(), agent_of("host")).unwrap();
+    let served = tokio::spawn(listener.serve(server, grantor, shutdown.clone()));
+    Host {
+        file,
+        shutdown,
+        served,
+    }
+}
+
+fn agent_of(name: &str) -> OAuthContext {
+    OAuthContext::from_verified(ISSUER, AUDIENCE, name, std::iter::empty::<String>())
+}
+
+async fn subject(backend: &McpBackend) -> Result<Value, clapham::Refusal> {
+    backend
+        .call(
+            Invocation::new("lists.subject", json!({})),
+            RecordSink::default(),
+            Cancellation::new(),
+        )
+        .await
+        .map(|outcome| outcome.result.unwrap())
+}
+
+fn token(file: &std::path::Path) -> String {
+    let endpoint: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    endpoint["token"].as_str().unwrap().to_owned()
+}
+
+/// Whether the host closes `stream` without writing anything.
+async fn closed(mut stream: TcpStream) -> bool {
+    let mut byte = [0u8; 1];
+    matches!(stream.read(&mut byte).await, Ok(0) | Err(_))
+}
+
+#[tokio::test]
+async fn a_local_attachment_is_served_under_the_grant_built_from_its_name() {
+    let asked = Asked::default();
+    let listener = LocalListener::bind(endpoint("grant")).await.unwrap();
+    let host = host(listener, asked.grantor());
+    let backend = McpBackend::local(&host.file, "assistant").await.unwrap();
+    assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
+    let second = McpBackend::local(&host.file, "operator.cli").await.unwrap();
+    assert_eq!(subject(&second).await.unwrap(), json!("agent:operator.cli"));
+    assert_eq!(asked.names(), ["assistant", "operator.cli"]);
+    host.stop().await;
+    let refusal = subject(&backend).await.unwrap_err();
+    assert_eq!(refusal.category, Category::Unavailable, "{refusal:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_endpoint_file_is_readable_by_its_owner_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let listener = LocalListener::bind(endpoint("mode")).await.unwrap();
+    let mode = std::fs::metadata(listener.file())
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[tokio::test]
+async fn the_endpoint_file_names_a_loopback_port_and_a_fresh_token() {
+    let first = LocalListener::bind(endpoint("form-a")).await.unwrap();
+    let second = LocalListener::bind(endpoint("form-b")).await.unwrap();
+    let published: Value = serde_json::from_slice(&std::fs::read(first.file()).unwrap()).unwrap();
+    let address = first.local_addr().unwrap();
+    assert!(address.ip().is_loopback());
+    assert_eq!(published["version"], json!(1));
+    assert_eq!(published["port"], json!(address.port()));
+    assert_eq!(token(first.file()).len(), 64);
+    assert_ne!(token(first.file()), token(second.file()));
+}
+
+#[tokio::test]
+async fn a_listener_leaves_an_endpoint_file_another_listener_replaced() {
+    let file = endpoint("replaced");
+    let earlier = LocalListener::bind(&file).await.unwrap();
+    let later = LocalListener::bind(&file).await.unwrap();
+    let published = token(&file);
+    drop(earlier);
+    assert_eq!(token(&file), published);
+    drop(later);
+    assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn a_wrong_token_or_malformed_greeting_closes_before_the_grantor_runs() {
+    let asked = Asked::default();
+    let listener = LocalListener::bind(endpoint("greeting")).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let host = host(listener, asked.grantor());
+    let token = token(&host.file);
+    let wrong = "0".repeat(64);
+    for greeting in [
+        format!("{LOCAL_PROTOCOL} {wrong} assistant\n"),
+        format!("{LOCAL_PROTOCOL} {token} assist/ant\n"),
+        format!("{LOCAL_PROTOCOL} {token} {}\n", "a".repeat(65)),
+        format!("{LOCAL_PROTOCOL} {token} assistant extra\n"),
+        format!("{LOCAL_PROTOCOL} {token}\n"),
+        format!("CLAPHAM-LOCAL/2 {token} assistant\n"),
+        format!("{LOCAL_PROTOCOL} {token} {}", "a".repeat(256)),
+    ] {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream.write_all(greeting.as_bytes()).await.unwrap();
+        assert!(closed(stream).await, "{greeting:?}");
+    }
+    assert!(asked.names().is_empty());
+
+    // The CLI reports a token the host does not accept as unauthenticated.
+    let mut endpoint: Value = serde_json::from_slice(&std::fs::read(&host.file).unwrap()).unwrap();
+    endpoint["token"] = json!(wrong);
+    let forged = self::endpoint("greeting-forged");
+    std::fs::write(&forged, endpoint.to_string()).unwrap();
+    let refusal = McpBackend::local(&forged, "assistant").await.unwrap_err();
+    assert_eq!(
+        (refusal.code.as_str(), refusal.category, refusal.evidence),
+        (
+            "mcp_unauthenticated",
+            Category::Refused,
+            Evidence::NotDispatched
+        )
+    );
+    std::fs::remove_file(forged).unwrap();
+    assert!(asked.names().is_empty());
+    host.stop().await;
+}
+
+#[tokio::test]
+async fn the_cli_refuses_a_missing_endpoint_and_an_invalid_name_before_connecting() {
+    let missing = endpoint("missing");
+    let refusal = McpBackend::local(&missing, "assistant").await.unwrap_err();
+    assert_eq!(
+        (refusal.code.as_str(), refusal.category),
+        ("local_unavailable", Category::Unavailable)
+    );
+    std::fs::write(&missing, "{}").unwrap();
+    let refusal = McpBackend::local(&missing, "assistant").await.unwrap_err();
+    assert_eq!(refusal.code.as_str(), "local_unavailable");
+    std::fs::remove_file(&missing).unwrap();
+    let refusal = McpBackend::local(&missing, "").await.unwrap_err();
+    assert_eq!(
+        (refusal.code.as_str(), refusal.category),
+        ("cli_configuration", Category::Configuration)
+    );
+}
+
+#[tokio::test]
+async fn a_refused_grant_closes_the_attachment_as_unauthenticated() {
+    let listener = LocalListener::bind(endpoint("refused")).await.unwrap();
+    let host = host(listener, |_: &Attachment| None);
+    let refusal = McpBackend::local(&host.file, "assistant")
+        .await
+        .unwrap_err();
+    assert_eq!(refusal.code.as_str(), "mcp_unauthenticated");
+    host.stop().await;
+}
+
+#[tokio::test]
+async fn a_greeting_that_misses_its_deadline_is_closed() {
+    let (expire, expired) = oneshot::channel::<()>();
+    let expired = Mutex::new(Some(expired));
+    let asked = Asked::default();
+    let listener = LocalListener::bind(endpoint("deadline"))
+        .await
+        .unwrap()
+        .with_greeting_deadline(Duration::from_secs(5), move |deadline| {
+            assert_eq!(deadline, Duration::from_secs(5));
+            let expired = expired.lock().unwrap().take().unwrap();
+            async move {
+                let _ = expired.await;
+            }
+        });
+    let address = listener.local_addr().unwrap();
+    let host = host(listener, asked.grantor());
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    stream.write_all(LOCAL_PROTOCOL.as_bytes()).await.unwrap();
+    expire.send(()).unwrap();
+    assert!(closed(stream).await);
+    assert!(asked.names().is_empty());
+    host.stop().await;
+}
+
+/// A grantor that holds each grant until the test releases it.
+struct Held {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl Grantor for Held {
+    fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Some(agent(attachment))
+        })
+    }
+}
+
+#[tokio::test]
+async fn connections_beyond_the_pending_bound_are_closed_on_accept() {
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let listener = LocalListener::bind(endpoint("pending"))
+        .await
+        .unwrap()
+        .with_pending(1);
+    let address = listener.local_addr().unwrap();
+    let host = host(
+        listener,
+        Held {
+            entered: entered.clone(),
+            release: release.clone(),
+        },
+    );
+    let file = host.file.clone();
+    let waiting = tokio::spawn(async move { McpBackend::local(&file, "assistant").await });
+    entered.notified().await;
+    let beyond = TcpStream::connect(address).await.unwrap();
+    assert!(closed(beyond).await);
+    release.notify_one();
+    let backend = waiting.await.unwrap().unwrap();
+    assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
+    host.stop().await;
+}
+
+#[tokio::test]
+async fn the_bridge_carries_mcp_between_standard_streams_and_the_host() {
+    let asked = Asked::default();
+    let listener = LocalListener::bind(endpoint("bridge")).await.unwrap();
+    let host = host(listener, asked.grantor());
+    let (client_input, bridge_input) = tokio::io::duplex(64 * 1024);
+    let (bridge_output, client_output) = tokio::io::duplex(64 * 1024);
+    let file = host.file.clone();
+    let bridged = tokio::spawn(async move {
+        clapham_cli::bridge_io(&file, "assistant", bridge_input, bridge_output).await
+    });
+    let backend = McpBackend::stdio(client_output, client_input)
+        .await
+        .unwrap();
+    assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
+    // Closing the client's output ends the bridge's input; the host then closes the
+    // attachment and the bridge returns.
+    drop(backend);
+    bridged.await.unwrap().unwrap();
+    assert_eq!(asked.names(), ["assistant"]);
+    host.stop().await;
+}
