@@ -425,6 +425,18 @@ impl<'a, T: 'a> Entry<'a, T> {
     }
 }
 
+impl Server {
+    /// The application's identity where composition recorded one, otherwise Clapham's.
+    fn implementation(&self) -> Implementation {
+        match self.set.application() {
+            Some(application) => {
+                Implementation::new(application.name.clone(), application.version.clone())
+            }
+            None => Implementation::new("clapham", env!("CARGO_PKG_VERSION")),
+        }
+    }
+}
+
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         let mut capabilities = ServerCapabilities::builder()
@@ -434,7 +446,7 @@ impl ServerHandler for Server {
         capabilities.extensions = Some(clapham_extensions());
         ServerConfig::new(capabilities)
             .with_protocol_version(ProtocolVersion::V_2026_07_28)
-            .with_server_info(Implementation::new("clapham", env!("CARGO_PKG_VERSION")))
+            .with_server_info(self.implementation())
     }
 
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

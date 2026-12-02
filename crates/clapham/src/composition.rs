@@ -286,6 +286,7 @@ pub struct ComposedSet {
     pub(crate) gate: Arc<dyn Gate>,
     pub(crate) execution: ExecutionMode,
     pub(crate) oauth: Option<crate::OAuthResource>,
+    application: Option<crate::ApplicationInfo>,
     revision: String,
     bounds: Bounds,
 }
@@ -323,6 +324,10 @@ impl ComposedSet {
     pub fn oauth_resource(&self) -> Option<&crate::OAuthResource> {
         self.oauth.as_ref()
     }
+    /// The application's identity, where supplied at composition.
+    pub fn application(&self) -> Option<&crate::ApplicationInfo> {
+        self.application.as_ref()
+    }
     /// The finite limits used to build this set.
     pub fn bounds(&self) -> &Bounds {
         &self.bounds
@@ -332,7 +337,8 @@ impl ComposedSet {
 /// Compose namespaces into an immutable set, compiling each schema once.
 ///
 /// Every set includes `clapham.describe` and `clapham.version`; their namespace is
-/// reserved for the built-in contribution. Names must belong to their
+/// reserved for the built-in contribution. [`ComposeOptions::built_ins`] adds them under
+/// contributed names as well. Names must belong to their
 /// contribution's namespace, and complete names must be unique. Schema references
 /// must resolve within their document; composition never fetches a file or URL.
 pub fn compose(
@@ -394,11 +400,27 @@ pub fn compose_with_options(
         }
     }
     let describe = crate::builtins::Describe::new(options.gate.clone(), bounds.message_bytes);
-    for (descriptor, handler) in crate::builtins::operations(describe.clone(), options.application)
-    {
+    let reserved = crate::builtins::RESERVED.map(|(built_in, name)| {
+        let name = name.parse().expect("built-in operation names are valid");
+        (name, built_in, true)
+    });
+    let aliases = options
+        .built_ins
+        .iter()
+        .map(|(name, built_in)| (name.clone(), *built_in, false));
+    for (name, built_in, reserved) in aliases.chain(reserved) {
+        let namespace = name.namespace().unwrap_or_default().to_owned();
+        if !reserved && !namespaces.contains(&namespace) {
+            return Err(CompositionError::new(
+                CompositionCode::InvalidName,
+                format!("built-in {name} must be in a contributed namespace"),
+            ));
+        }
+        let (descriptor, handler) =
+            crate::builtins::operation(built_in, name, &describe, options.application.as_ref());
         insert_operation(
             &mut operations,
-            "clapham",
+            &namespace,
             descriptor,
             handler,
             None,
@@ -424,6 +446,7 @@ pub fn compose_with_options(
         gate: options.gate,
         execution: options.execution,
         oauth: options.oauth,
+        application: options.application,
         revision,
         bounds,
     })

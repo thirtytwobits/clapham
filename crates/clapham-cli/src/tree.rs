@@ -7,8 +7,10 @@ use crate::{configuration, input::Field};
 
 pub(crate) const JSON: &str = "cli:json";
 
-/// Root commands the command line provides itself.
-pub(crate) const BUILT_INS: [&str; 2] = ["describe", "completions"];
+/// The root command that generates completions.
+pub(crate) const COMPLETIONS: &str = "completions";
+/// The root command for `clapham.describe`, reserved when the tree includes that operation.
+pub(crate) const DESCRIBE: &str = "describe";
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Node {
@@ -45,18 +47,19 @@ impl Node {
             }
             node.carry(operation)?;
         }
-        root.check_built_ins()?;
-        if let Some(namespace) = lifted {
-            root.lift(namespace)?;
-        }
         // Keep the complete built-in path as well as its top-level spelling.
-        if let Some(describe) = root
+        let describe = root
             .children
             .get("clapham")
-            .and_then(|node| node.children.get("describe"))
-            .cloned()
-        {
-            root.children.insert("describe".into(), describe);
+            .and_then(|node| node.children.get(DESCRIBE))
+            .filter(|node| node.operation.as_deref() == Some("clapham.describe"))
+            .cloned();
+        root.check_built_ins(describe.is_some())?;
+        if let Some(describe) = describe {
+            root.children.insert(DESCRIBE.into(), describe);
+        }
+        if let Some(namespace) = lifted {
+            root.lift(namespace)?;
         }
         Ok(root)
     }
@@ -83,9 +86,9 @@ impl Node {
         }
         node.list(&resolution.children)?;
         if path.is_empty() {
-            root.check_built_ins()?;
+            root.check_built_ins(describe.is_some())?;
             if let Some(describe) = describe {
-                let listed = root.child("describe", "describe")?;
+                let listed = root.child(DESCRIBE, DESCRIBE)?;
                 listed.operation = Some(describe.name.to_string());
                 listed.about = Some(about(describe.title.as_deref(), &describe.description));
             }
@@ -113,7 +116,7 @@ impl Node {
         };
         node.hidden = node.operation.is_none();
         for (segment, child) in node.children.clone() {
-            if BUILT_INS.contains(&segment.as_str()) || self.children.contains_key(&segment) {
+            if segment == COMPLETIONS || self.children.contains_key(&segment) {
                 return Err(collision(namespace, &segment));
             }
             self.children.insert(segment, child);
@@ -162,8 +165,11 @@ impl Node {
         Ok(())
     }
 
-    fn check_built_ins(&self) -> Result<(), Refusal> {
-        for name in BUILT_INS {
+    /// Refuse a top-level command that has the name of a built-in command: `completions`,
+    /// and `describe` when the tree includes `clapham.describe`.
+    fn check_built_ins(&self, describe: bool) -> Result<(), Refusal> {
+        let reserved = [Some(COMPLETIONS), describe.then_some(DESCRIBE)];
+        for name in reserved.into_iter().flatten() {
             if self.children.contains_key(name) {
                 return Err(configuration(format!(
                     "{name} collides with a built-in command"

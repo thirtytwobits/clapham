@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Breaking
+
+- `ComposeOptions` has a `built_ins` field; a struct literal names it or uses
+  `..ComposeOptions::default()`.
+- The CLI reserves the top-level `describe` command only while `clapham.describe` is selected
+  or served. Otherwise `describe` is an ordinary command, and a served `describe` namespace no
+  longer refuses.
+- The MCP server reports `ComposeOptions::application` as its identity when composition
+  recorded one, in place of Clapham's name and version.
+
 ### Added
 
 - A local attachment for MCP clients of a host that is already running. `LocalListener`
@@ -12,6 +22,15 @@
 - `Cli::with_root` and `RemoteCli::with_root`, which also place one namespace's commands at the
   top level. The namespace's own command stays, hidden from help and completions. A moved
   command that has the name of another top-level command refuses as `cli_configuration`.
+- `ComposeOptions::built_ins` and `BuiltIn`, which also add `clapham.describe` or
+  `clapham.version` under a name in a contributed namespace, so an application presents them
+  as its own operations. `ComposedSet::application` returns the recorded identity.
+- `Cli::selected`, an in-process command line over a selection, so an application can leave
+  the `clapham` namespace out of its commands.
+
+### Documentation
+
+- `docs/mcp.md` cites the rmcp 3.11.0 source for each rmcp fact.
 
 ## 0.9.0
 

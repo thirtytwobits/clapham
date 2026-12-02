@@ -126,6 +126,8 @@ struct Local {
     set: ComposedSet,
     selection: Selection,
     auth: OAuthContext,
+    /// The namespace whose commands are also at the top level.
+    root: Option<String>,
 }
 
 /// A served descriptor and its input schema, compiled when an input is first validated.
@@ -155,13 +157,42 @@ impl Cli {
         auth: OAuthContext,
     ) -> Result<Self, Refusal> {
         let selection = set.all();
+        Self::local(name.into(), set, selection, auth)
+    }
+
+    /// [`Self::new`] over the operations `names` select from `set`, as
+    /// [`ComposedSet::select`] selects them; an unknown name refuses as `unknown_operation`.
+    /// Commands, help and calls use only the selection, so an unselected operation refuses
+    /// as `usage` when parsed and as `unknown_operation` when called. The top-level
+    /// `describe` command exists while `clapham.describe` is selected.
+    pub fn selected<I, S>(
+        name: impl Into<String>,
+        set: ComposedSet,
+        names: I,
+        auth: OAuthContext,
+    ) -> Result<Self, Refusal>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let selection = set.select(names)?;
+        Self::local(name.into(), set, selection, auth)
+    }
+
+    fn local(
+        name: String,
+        set: ComposedSet,
+        selection: Selection,
+        auth: OAuthContext,
+    ) -> Result<Self, Refusal> {
         let tree = tree::Node::from_operations(selection.operations(), None)?;
-        let command = settings::command(tree.command(&name.into())?);
+        let command = settings::command(tree.command(&name)?);
         Ok(Self {
             source: Source::Local(Box::new(Local {
                 set,
                 selection,
                 auth,
+                root: None,
             })),
             command,
             tree,
@@ -178,15 +209,25 @@ impl Cli {
     /// A moved command that has the name of another top-level command, or a namespace that
     /// is not one segment of an operation name, refuses as `cli_configuration`.
     pub fn with_root(mut self, namespace: &str) -> Result<Self, Refusal> {
-        let namespace = tree::namespace(namespace)?;
-        let tree = match &self.source {
-            Source::Local(local) => {
-                tree::Node::from_operations(local.selection.operations(), Some(&namespace))?
-            }
-            Source::Remote { operations, .. } => tree::Node::from_operations(
-                operations.values().map(|operation| &operation.descriptor),
-                Some(&namespace),
-            )?,
+        self.local_mut()?.root = Some(tree::namespace(namespace)?);
+        self.rebuild()
+    }
+
+    /// The in-process source, which a served command line does not have.
+    fn local_mut(&mut self) -> Result<&mut Local, Refusal> {
+        match &mut self.source {
+            Source::Local(local) => Ok(local),
+            Source::Remote { .. } => Err(configuration(
+                "a served command line follows its service's selection",
+            )),
+        }
+    }
+
+    /// Build the tree and command again with the root namespace.
+    fn rebuild(mut self) -> Result<Self, Refusal> {
+        let tree = {
+            let local = self.local_mut()?;
+            tree::Node::from_operations(local.selection.operations(), local.root.as_deref())?
         };
         self.command = settings::command(tree.command(self.command.get_name())?);
         self.tree = tree;
@@ -354,6 +395,7 @@ impl Cli {
             set,
             selection,
             auth,
+            ..
         } = match &self.source {
             Source::Local(local) => local.as_ref(),
             Source::Remote { backend, .. } => {

@@ -74,6 +74,9 @@ pub struct ComposeOptions {
     pub oauth: Option<crate::OAuthResource>,
     /// Named application resource policies resolved by the shared composer.
     pub policies: std::collections::BTreeMap<String, crate::ResourcePolicy>,
+    /// Built-in operations also added under these complete names, each in a contributed
+    /// namespace. `clapham.describe` and `clapham.version` remain in the set.
+    pub built_ins: std::collections::BTreeMap<crate::OperationName, crate::BuiltIn>,
 }
 
 impl Default for ComposeOptions {
@@ -84,6 +87,7 @@ impl Default for ComposeOptions {
             application: None,
             oauth: None,
             policies: Default::default(),
+            built_ins: Default::default(),
         }
     }
 }
@@ -93,6 +97,7 @@ impl fmt::Debug for ComposeOptions {
         f.debug_struct("ComposeOptions")
             .field("execution", &self.execution)
             .field("application", &self.application)
+            .field("built_ins", &self.built_ins)
             .finish_non_exhaustive()
     }
 }

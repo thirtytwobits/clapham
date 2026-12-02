@@ -6,8 +6,8 @@ use std::sync::{
 };
 
 use clapham::{
-    Bounds, Call, ComposeOptions, Contribution, OAuthContext, Operation, Outcome, compose,
-    compose_with_options,
+    ApplicationInfo, Bounds, Call, ComposeOptions, Contribution, OAuthContext, Operation, Outcome,
+    compose, compose_with_options,
 };
 use clapham_conformance::{ListsGate, ListsHandle};
 use clapham_mcp_server::{CATALOGUE_EXTENSION, RESOLVE_EXTENSION, Server};
@@ -810,6 +810,38 @@ async fn discovery_declares_capabilities_without_describing_every_operation() {
     );
     // A connection that only discovered ends without initialising; drop it.
     drop(wire);
+}
+
+#[tokio::test]
+async fn discovery_reports_the_application_identity_or_clapham() {
+    let application = ApplicationInfo {
+        name: "lists".into(),
+        version: "2.0.0".into(),
+    };
+    for (application, name, version) in [
+        (Some(application), "lists", "2.0.0"),
+        (None, "clapham", env!("CARGO_PKG_VERSION")),
+    ] {
+        let set = compose_with_options(
+            [],
+            Bounds::default(),
+            ComposeOptions {
+                application,
+                ..ComposeOptions::default()
+            },
+        )
+        .unwrap();
+        let mut wire = Wire::new(Server::new(set, auth()).unwrap());
+        let discovered = wire.result(1, "server/discover", json!({})).await;
+        let info = &discovered["_meta"]["io.modelcontextprotocol/serverInfo"];
+        assert_eq!(
+            (info["name"].as_str(), info["version"].as_str()),
+            (Some(name), Some(version)),
+            "{discovered}"
+        );
+        // A connection that only discovered ends without initialising; drop it.
+        drop(wire);
+    }
 }
 
 #[tokio::test]

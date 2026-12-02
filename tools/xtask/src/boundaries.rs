@@ -82,13 +82,14 @@ struct Dependency {
     rename: Option<String>,
 }
 
-// Audited against rmcp 3.9.0's Cargo.toml feature graph. Only `default` forwards
+// Audited against rmcp 3.11.0's Cargo.toml feature graph. `default` and `skills-fs` forward
 // `server`; `tower` and `auth` do not enable any server feature. Re-audit on a bump.
 // These enable server code, either directly or through a workspace feature.
 const RMCP_SERVER_FEATURES: &[&str] = &[
     "default",
     "server",
     "server-side-http",
+    "skills-fs",
     "transport-streamable-http-server",
     "transport-streamable-http-server-session",
 ];

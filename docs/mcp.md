@@ -1,6 +1,6 @@
 # MCP
 
-Clapham's MCP adapters use rmcp 3.9.0 and MCP 2026-07-28. All library crates require Rust 1.95.
+Clapham's MCP adapters use rmcp 3.11.0 and MCP 2026-07-28. All library crates require Rust 1.95.
 The core operation model has no rmcp dependency.
 
 ## Server
@@ -13,6 +13,10 @@ expiry and not-before. Introspection extension claims remain available to resour
 `into_router` mounts MCP at `/mcp` and the protected-resource metadata. The application
 supplies its listener, TLS and shutdown. Host/Origin validation and MCP protocol
 handling use rmcp. Bounds limit input/output, catalogue sizes, active requests and waiting work.
+
+The server reports the composed set's application identity as its implementation in the
+`server/discover` result's metadata, or Clapham's name and version when composition recorded
+none.
 
 Tool definitions and annotations derive from operations. Scope requirements and host policy
 control visibility. Calls additionally validate typed input and run resource policies. Domain
@@ -164,7 +168,7 @@ shape, so it cannot be registered beside a template of that path alone.
 Clapham's MCP design relies on these facts. The
 [server fact tests](../crates/clapham-mcp-server/src/rmcp_facts.rs) and
 [client fact tests](../crates/clapham-mcp-client/tests/rmcp_facts.rs) pin each rmcp row.
-rmcp source paths are relative to the rmcp 3.9.0 crate root.
+rmcp source paths are relative to the rmcp 3.11.0 crate root.
 
 ### MCP 2026-07-28
 
@@ -183,16 +187,17 @@ rmcp source paths are relative to the rmcp 3.9.0 crate root.
 | A progress value must increase with each notification; progress carries a number, an optional total and an optional human-readable message, and both sides should rate-limit it. Progress notifications are not a record channel. | [Progress](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress.md) |
 | Resource templates are RFC 6570 URI templates. `resources/read` names one resource by its `uri`, and servers must validate every resource URI. | [Resource Templates](https://modelcontextprotocol.io/specification/2026-07-28/server/resources#resource-templates), [Reading Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources#reading-resources), [Security Considerations](https://modelcontextprotocol.io/specification/2026-07-28/server/resources#security-considerations) |
 | A server must answer a `resources/read` for a resource that does not exist with JSON-RPC `-32602` (Invalid Params); the specification's example carries the URI under `data.uri`. Clients should also accept `-32002`, which earlier protocol versions used. | [Resources: Error Handling](https://modelcontextprotocol.io/specification/2026-07-28/server/resources#error-handling) |
+| A result's `_meta` may carry `io.modelcontextprotocol/serverInfo`, an `Implementation` with a required `name` and `version`; `server/discover` should include it. The value is self-reported and intended for display, logging and debugging; clients should not change their behaviour or make security decisions on it. | [`ResultMetaObject`](https://modelcontextprotocol.io/specification/2026-07-28/schema#resultmetaobject-iomodelcontextprotocolserverinfo), [`Implementation`](https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation), [Discover](https://modelcontextprotocol.io/specification/2026-07-28/server/discover) |
 | SEP-2998, partial tool results, was closed on 22 September 2026 without acceptance; new SEPs require a Working Group. | [modelcontextprotocol#2998](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2998) |
 
-### rmcp 3.9.0
+### rmcp 3.11.0
 
 | Fact | Source |
 |---|---|
 | A server handler sends a request-scoped notification, including a `CustomNotification { method, params }`, through `RequestContext::peer`. `Peer::send_notification` returns once the transport has written the message, so a handler that awaits each send writes its notifications in order before its response. | `src/service.rs` (`RequestContext`, `Peer::send_notification`, the serve loop's `PeerSinkMessage::Notification` arm), `src/model.rs` (`CustomNotification`) |
 | The stateless Streamable HTTP server prefers a JSON reply, and falls back to SSE when the handler emits a notification before its response. | `src/transport/streamable_http_server/tower.rs` (`StreamableHttpServerConfig::json_response`, `serve_negotiated_request_directly`) |
 | A client receives custom notifications through `ClientHandler::on_custom_notification`. `NotificationContext` carries no originating request id, so a request-scoped notification must carry its own correlation key. | `src/handler/client.rs`, `src/service.rs` (`NotificationContext`) |
-| The serve loop runs each incoming notification's handler in its own task, so handlers are not ordered with one another or with the response. | `src/service.rs` (the serve loop's `JsonRpcMessage::Notification` arm, `spawn_service_task`) |
+| The serve loop runs each incoming notification's handler in its own task, so handlers are not ordered with one another or with the response. A notification that carries a subscription id goes to that subscription's channel instead of a handler. | `src/service.rs` (the serve loop's `JsonRpcMessage::Notification` arm, `spawn_service_task`, `Peer::subscription_sender`) |
 | The stateless server answers a client notification `202 Accepted` and drops it without calling the handler. | `src/transport/streamable_http_server/tower.rs` (`ClientJsonRpcMessage::Notification` in the stateless path of `handle_post`) |
 | `ResourceTemplate::uri_template` and `ReadResourceRequestParams::uri` are strings. rmcp serialises a template and passes a read URI to `ServerHandler::read_resource` unchanged, without expanding or validating either. | `src/model/resource.rs` (`ResourceTemplate`), `src/model.rs` (`ReadResourceRequestParams`), `src/handler/server.rs` (`ServerHandler::read_resource`) |
 | Custom requests reach `ServerHandler::on_custom_request`. The serve loop runs each request's handler in its own task, so a custom request is answered while a `tools/call` is held, including on the same stdio connection. | `src/handler/server.rs`, `src/service.rs` (the serve loop's `JsonRpcMessage::Request` arm) |
