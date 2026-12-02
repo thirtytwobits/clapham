@@ -202,7 +202,8 @@ impl Cli {
         self
     }
 
-    /// Generate completions from the same tree used to parse calls, without dispatch.
+    /// Generate completions from the tree used to parse calls, less its hidden commands,
+    /// without dispatch.
     pub fn completions(&self, shell: Shell) -> String {
         let shell = match shell {
             Shell::Bash => clap_complete::Shell::Bash,
@@ -210,8 +211,13 @@ impl Cli {
             Shell::Fish => clap_complete::Shell::Fish,
             Shell::PowerShell => clap_complete::Shell::PowerShell,
         };
-        let mut command = self.command();
-        let name = command.get_name().to_owned();
+        let name = self.command.get_name().to_owned();
+        let mut command = command(
+            self.tree
+                .visible()
+                .command(&name)
+                .expect("the command line's tree builds"),
+        );
         let mut output = Vec::new();
         clap_complete::generate(shell, &mut command, name, &mut output);
         String::from_utf8(output).expect("completion generators write UTF-8")

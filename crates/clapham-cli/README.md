@@ -33,6 +33,9 @@ reads the whole catalogue. `Cli::new` is the
 trusted in-process embedding path: the host supplies a composed set and authority already
 established by OAuth middleware. Production executable clients use `Cli::connect`.
 
+Commands split operation names at dots. `with_root` also places one namespace's commands at
+the top level, keeping the full path as a hidden command.
+
 Scalar schema properties become typed flags; positional metadata supplies positionals.
 Objects, arrays and unions accept JSON-valued arguments. Whole-object JSON and individual
 properties are mutually exclusive. Local references are resolved for binding; the complete

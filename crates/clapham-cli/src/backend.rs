@@ -55,6 +55,7 @@ impl Cli {
         }
         Ok(RemoteCli {
             name,
+            root: None,
             backend: Arc::new(backend),
             bounds,
             deadline: settings::Deadline::default(),
@@ -72,6 +73,7 @@ impl Cli {
 #[derive(Debug, Clone)]
 pub struct RemoteCli {
     name: String,
+    root: Option<String>,
     pub(crate) backend: Arc<dyn Backend>,
     pub(crate) bounds: Bounds,
     pub(crate) deadline: settings::Deadline,
@@ -88,6 +90,15 @@ impl RemoteCli {
         name.parse::<OperationName>()
             .map_err(|_| crate::configuration("a renderer must name an operation"))?;
         self.renderers.0.insert(name.into(), Arc::new(renderer));
+        Ok(self)
+    }
+
+    /// Also place the commands of the `namespace` group at the top level, as
+    /// [`Cli::with_root`] does. A namespace that is not one segment of an operation name
+    /// refuses as `cli_configuration`; a moved command that has the name of another
+    /// top-level command refuses when an invocation or completions read it.
+    pub fn with_root(mut self, namespace: &str) -> Result<Self, Refusal> {
+        self.root = Some(tree::namespace(namespace)?);
         Ok(self)
     }
 
@@ -203,6 +214,12 @@ impl RemoteCli {
     /// The command line for the node `args` name.
     async fn scoped(&self, args: &[OsString]) -> Result<Cli, Refusal> {
         let path = command_path(args);
+        if path.first().is_some_and(|first| first != "completions")
+            && let Some(resolution) = self.lifted(&path).await?
+        {
+            let depth = resolution.depth - 1;
+            return self.build(&path[..depth], resolution, None);
+        }
         match path.first().map(String::as_str) {
             Some("completions") => self.full().await,
             Some("describe") => {
@@ -232,6 +249,26 @@ impl RemoteCli {
         }
     }
 
+    /// The node `path` names under the root namespace, when the root namespace has a child
+    /// named `path[0]`.
+    async fn lifted(&self, path: &[String]) -> Result<Option<Resolution>, Refusal> {
+        let (Some(root), Some(first)) = (&self.root, path.first()) else {
+            return Ok(None);
+        };
+        let mut lifted = vec![root.clone()];
+        lifted.extend(path.iter().cloned());
+        let resolution = self.backend.resolve(lifted).await?;
+        if resolution.depth < 2 {
+            return Ok(None);
+        }
+        if tree::BUILT_INS.contains(&first.as_str())
+            || self.backend.resolve(vec![first.clone()]).await?.depth > 0
+        {
+            return Err(tree::collision(root, first));
+        }
+        Ok(Some(resolution))
+    }
+
     async fn root(&self) -> Result<Cli, Refusal> {
         let resolution = self.backend.resolve(Vec::new()).await?;
         self.root_from(resolution).await
@@ -252,7 +289,17 @@ impl RemoteCli {
         } else {
             None
         };
-        self.build(&[], resolution, describe.as_ref())
+        let mut tree = tree::Node::from_resolution(&[], &resolution, describe.as_ref())?;
+        if let Some(root) = &self.root
+            && resolution
+                .children
+                .iter()
+                .any(|child| child.segment == *root && child.group)
+        {
+            let listed = self.backend.resolve(vec![root.clone()]).await?;
+            tree.lift_listed(root, &listed)?;
+        }
+        Cli::remote(&self.name, tree, resolution.operation, self)
     }
 
     fn build(
@@ -267,7 +314,7 @@ impl RemoteCli {
 
     async fn full(&self) -> Result<Cli, Refusal> {
         let catalogue = self.backend.catalogue().await?;
-        let tree = tree::Node::from_operations(&catalogue)?;
+        let tree = tree::Node::from_operations(&catalogue, self.root.as_deref())?;
         Cli::remote(&self.name, tree, catalogue, self)
     }
 }

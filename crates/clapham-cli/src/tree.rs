@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use clap::{Arg, ArgMatches, Command};
-use clapham::{Operation, Refusal, Resolution};
+use clapham::{Child, Operation, OperationName, Refusal, Resolution};
 
 use crate::{configuration, input::Field};
 
 pub(crate) const JSON: &str = "cli:json";
 
 /// Root commands the command line provides itself.
-const BUILT_INS: [&str; 2] = ["describe", "completions"];
+pub(crate) const BUILT_INS: [&str; 2] = ["describe", "completions"];
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Node {
@@ -17,6 +17,8 @@ pub(crate) struct Node {
     about: Option<String>,
     /// The operation's effect, present when the node carries the operation's arguments.
     effect: Option<String>,
+    /// Whether help and completions leave the command out.
+    hidden: bool,
     children: BTreeMap<String, Node>,
 }
 
@@ -29,9 +31,11 @@ fn about(title: Option<&str>, description: &str) -> String {
 }
 
 impl Node {
-    /// The whole tree of `operations`, each with its arguments.
+    /// The whole tree of `operations`, each with its arguments, with the children of the
+    /// `lifted` namespace also at the top level.
     pub(crate) fn from_operations<'a>(
         operations: impl IntoIterator<Item = &'a Operation>,
+        lifted: Option<&str>,
     ) -> Result<Self, Refusal> {
         let mut root = Self::default();
         for operation in operations {
@@ -42,6 +46,9 @@ impl Node {
             node.carry(operation)?;
         }
         root.check_built_ins()?;
+        if let Some(namespace) = lifted {
+            root.lift(namespace)?;
+        }
         // Keep the complete built-in path as well as its top-level spelling.
         if let Some(describe) = root
             .children
@@ -74,16 +81,7 @@ impl Node {
         if let Some(operation) = &resolution.operation {
             node.carry(operation)?;
         }
-        for child in &resolution.children {
-            let listed = node.child(&child.segment, &child.segment)?;
-            if child.operation {
-                listed.operation = Some(child.segment.clone());
-                listed.about = Some(about(
-                    child.title.as_deref(),
-                    child.description.as_deref().unwrap_or_default(),
-                ));
-            }
-        }
+        node.list(&resolution.children)?;
         if path.is_empty() {
             root.check_built_ins()?;
             if let Some(describe) = describe {
@@ -93,6 +91,56 @@ impl Node {
             }
         }
         Ok(root)
+    }
+
+    /// Move the children of `namespace`, which `resolution` resolves, to the top level of
+    /// this root listing.
+    pub(crate) fn lift_listed(
+        &mut self,
+        namespace: &str,
+        resolution: &Resolution,
+    ) -> Result<(), Refusal> {
+        self.child(namespace, namespace)?
+            .list(&resolution.children)?;
+        self.lift(namespace)
+    }
+
+    /// Copy the children of `namespace` to the top level. The namespace's own command stays
+    /// as a hidden alias, unless it is itself an operation.
+    fn lift(&mut self, namespace: &str) -> Result<(), Refusal> {
+        let Some(node) = self.children.get_mut(namespace) else {
+            return Ok(());
+        };
+        node.hidden = node.operation.is_none();
+        for (segment, child) in node.children.clone() {
+            if BUILT_INS.contains(&segment.as_str()) || self.children.contains_key(&segment) {
+                return Err(collision(namespace, &segment));
+            }
+            self.children.insert(segment, child);
+        }
+        Ok(())
+    }
+
+    /// List `children` with their help text.
+    fn list(&mut self, children: &[Child]) -> Result<(), Refusal> {
+        for child in children {
+            let listed = self.child(&child.segment, &child.segment)?;
+            if child.operation {
+                listed.operation = Some(child.segment.clone());
+                listed.about = Some(about(
+                    child.title.as_deref(),
+                    child.description.as_deref().unwrap_or_default(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// This tree without its hidden commands.
+    pub(crate) fn visible(&self) -> Self {
+        let mut node = self.clone();
+        node.children.retain(|_, child| !child.hidden);
+        node
     }
 
     fn child(&mut self, segment: &str, operation: &str) -> Result<&mut Self, Refusal> {
@@ -130,6 +178,7 @@ impl Node {
             return Err(configuration("the command name is empty"));
         }
         let mut command = Command::new(name.to_owned())
+            .hide(self.hidden)
             .disable_help_subcommand(true)
             .subcommand_precedence_over_arg(true);
         if let Some(effect) = &self.effect {
@@ -183,6 +232,23 @@ impl Node {
         }
         (node, matches)
     }
+}
+
+/// `namespace`, when it is one segment of an operation name.
+pub(crate) fn namespace(namespace: &str) -> Result<String, Refusal> {
+    if namespace.contains('.') || OperationName::new(namespace).is_err() {
+        return Err(configuration(format!(
+            "{namespace} is not a namespace of operation names"
+        )));
+    }
+    Ok(namespace.to_owned())
+}
+
+/// A lifted command that has the name of another top-level command.
+pub(crate) fn collision(namespace: &str, segment: &str) -> Refusal {
+    configuration(format!(
+        "{namespace}.{segment} collides with the top-level command {segment}"
+    ))
 }
 
 pub(crate) fn valid_name(name: &str) -> bool {

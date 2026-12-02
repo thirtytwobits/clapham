@@ -732,6 +732,88 @@ fn a_type_next_to_ref_controls_the_argument_spelling_and_conversion() {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
+/// A command line over one query operation for each of `names`, each contributed under its
+/// namespace and returning its own name.
+fn named(names: &[&str]) -> Cli {
+    let mut namespaces = std::collections::BTreeMap::<String, Contribution>::new();
+    for name in names {
+        let mut operation = descriptor(json!({"type":"object"}));
+        operation.name = name.parse().unwrap();
+        let namespace = operation.name.namespace().unwrap().to_owned();
+        let result = json!(name);
+        let contribution = namespaces
+            .remove(&namespace)
+            .unwrap_or_else(|| Contribution::new(namespace.clone()));
+        let contribution = contribution.operation(operation, move |_: Call| {
+            let result = result.clone();
+            async move { Ok(Outcome::new(result)) }
+        });
+        namespaces.insert(namespace, contribution);
+    }
+    let contributions = namespaces.into_values();
+    let set = clapham::compose(contributions, Bounds::default()).unwrap();
+    Cli::new(
+        "test",
+        set,
+        oauth_context(
+            "account",
+            &["lists:read", "lists:write", "lists:admin", "items:tick"][..],
+        ),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_root_namespace_runs_its_commands_from_the_top_level_and_keeps_the_full_path() {
+    let cli = named(&["lists.document.edit", "lists.read", "items.read"])
+        .with_root("lists")
+        .unwrap();
+    for (args, expected) in [
+        (&["test", "document", "edit"][..], "lists.document.edit"),
+        (
+            &["test", "lists", "document", "edit"],
+            "lists.document.edit",
+        ),
+        (&["test", "read"], "lists.read"),
+        (&["test", "items", "read"], "items.read"),
+    ] {
+        assert_eq!(run(&cli, args).unwrap(), expected, "{args:?}");
+    }
+    let command = cli.command();
+    let hidden = |name: &str| {
+        command
+            .find_subcommand(name)
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .is_hide_set()
+    };
+    assert!(hidden("lists"));
+    assert!(!hidden("document") && !hidden("items"));
+    let script = cli.completions(clapham_cli::Shell::Bash);
+    assert!(script.contains("document"), "{script}");
+    assert!(!script.contains("lists"), "{script}");
+}
+
+#[test]
+fn a_root_namespace_command_named_for_another_top_level_command_refuses() {
+    for (names, collision) in [
+        (&["lists.items.read", "items.read"][..], "lists.items"),
+        (&["lists.describe.read"], "lists.describe"),
+        (&["lists.completions"], "lists.completions"),
+        (&["lists.lists.read"], "lists.lists"),
+    ] {
+        let error = named(names).with_root("lists").unwrap_err();
+        assert_eq!(error.code, "cli_configuration", "{names:?}");
+        assert!(error.message.contains(collision), "{}", error.message);
+    }
+    for namespace in ["lists.document", "", "a list"] {
+        let error = named(&["lists.read"]).with_root(namespace).unwrap_err();
+        assert_eq!(error.code, "cli_configuration", "{namespace:?}");
+    }
+    // A root namespace that is absent moves nothing.
+    let cli = named(&["items.read"]).with_root("lists").unwrap();
+    assert_eq!(run(&cli, &["test", "items", "read"]).unwrap(), "items.read");
+}
+
 fn oauth_context(subject: impl Into<String>, scopes: &[&str]) -> clapham::OAuthContext {
     clapham::OAuthContext::from_verified(
         "https://identity.example.com",

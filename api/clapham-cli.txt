@@ -186,6 +186,7 @@ pub fn clapham_cli::Cli::command(&self) -> clap_builder::builder::command::Comma
 pub fn clapham_cli::Cli::new(impl core::convert::Into<alloc::string::String>, clapham::composition::ComposedSet, clapham::auth::OAuthContext) -> core::result::Result<Self, clapham::refusal::Refusal>
 pub fn clapham_cli::Cli::parse_from<I, T>(&self, I, impl alloc::io::read::Read) -> core::result::Result<clapham_cli::Invocation, clapham_cli::CliError> where I: core::iter::traits::collect::IntoIterator<Item = T>, T: core::convert::Into<std::ffi::os_str::OsString> + core::clone::Clone
 pub async fn clapham_cli::Cli::run_from<I, T>(&self, I, impl alloc::io::read::Read, clapham::call::RecordSink, clapham::call::Cancellation) -> core::result::Result<clapham::call::Outcome, clapham_cli::CliError> where I: core::iter::traits::collect::IntoIterator<Item = T>, T: core::convert::Into<std::ffi::os_str::OsString> + core::clone::Clone
+pub fn clapham_cli::Cli::with_root(self, &str) -> core::result::Result<Self, clapham::refusal::Refusal>
 impl clapham_cli::Cli
 pub fn clapham_cli::Cli::completions(&self, clapham_cli::Shell) -> alloc::string::String
 pub fn clapham_cli::Cli::with_deadline<F, Fut>(self, F) -> Self where F: core::ops::function::Fn(core::time::Duration) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
@@ -424,6 +425,7 @@ pub async fn clapham_cli::RemoteCli::run(&self) -> u8
 pub async fn clapham_cli::RemoteCli::run_from<I, T>(&self, I, impl alloc::io::read::Read, clapham::call::RecordSink, clapham::call::Cancellation) -> core::result::Result<clapham::call::Outcome, clapham_cli::CliError> where I: core::iter::traits::collect::IntoIterator<Item = T>, T: core::convert::Into<std::ffi::os_str::OsString> + core::clone::Clone
 pub fn clapham_cli::RemoteCli::with_deadline<F, Fut>(self, F) -> Self where F: core::ops::function::Fn(core::time::Duration) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 pub fn clapham_cli::RemoteCli::with_renderer<F>(self, &str, F) -> core::result::Result<Self, clapham::refusal::Refusal> where F: core::ops::function::Fn(&clapham::operation::Operation, &serde_json::value::Value, bool) -> alloc::string::String + core::marker::Send + core::marker::Sync + 'static
+pub fn clapham_cli::RemoteCli::with_root(self, &str) -> core::result::Result<Self, clapham::refusal::Refusal>
 impl core::clone::Clone for clapham_cli::RemoteCli
 pub fn clapham_cli::RemoteCli::clone(&self) -> Self
 impl core::fmt::Debug for clapham_cli::RemoteCli
