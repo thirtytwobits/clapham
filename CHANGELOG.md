@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `clapham-mcp-server` and `clapham-mcp-client` build without dead-code warnings in every
+  feature combination.
+
 ## 0.10.0
 
 ### Breaking
