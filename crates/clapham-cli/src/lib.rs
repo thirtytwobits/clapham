@@ -426,13 +426,15 @@ impl Cli {
         if call_cancel.is_cancelled() {
             return call.await;
         }
-        if let Some(operation) = set.get(&invocation.name) {
+        // An unselected operation reaches the runner, which refuses it as `unknown_operation`.
+        let selected = selection
+            .contains(&invocation.name)
+            .then(|| set.get(&invocation.name))
+            .flatten();
+        if let Some(operation) = selected {
             settings::confirmation(operation.descriptor(), invocation.yes)?;
         }
-        if set
-            .get(&invocation.name)
-            .is_some_and(|operation| operation.descriptor().locality == Locality::Daemon)
-        {
+        if selected.is_some_and(|operation| operation.descriptor().locality == Locality::Daemon) {
             return Err(Refusal::not_dispatched(
                 "no_daemon",
                 Category::Unavailable,

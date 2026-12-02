@@ -849,6 +849,40 @@ fn a_selection_limits_the_commands_and_calls_to_the_selected_operations() {
     ))
     .unwrap_err();
     assert_eq!(refused.code, "unknown_operation");
+    // Confirmation and locality apply only to selected operations.
+    let mut read = descriptor(json!({"type":"object"}));
+    read.name = "lists.read".parse().unwrap();
+    let mut purge = descriptor(json!({"type":"object"}));
+    purge.name = "lists.purge".parse().unwrap();
+    purge.effect = clapham::Effect::Destructive;
+    let mut watch = descriptor(json!({"type":"object"}));
+    watch.name = "lists.watch".parse().unwrap();
+    watch.locality = clapham::Locality::Daemon;
+    let unreached = |_: Call| async { unreachable!("an unselected operation is never called") };
+    let set = clapham::compose(
+        [Contribution::new("lists")
+            .operation(read, unreached)
+            .operation(purge, unreached)
+            .operation(watch, unreached)],
+        Bounds::default(),
+    )
+    .unwrap();
+    let cli = Cli::selected(
+        "test",
+        set,
+        ["lists.read"],
+        oauth_context("account", &["lists:read"][..]),
+    )
+    .unwrap();
+    for name in ["lists.purge", "lists.watch"] {
+        let refused = block_on(cli.call(
+            clapham_cli::Invocation::new(name, json!({})),
+            RecordSink::default(),
+            Cancellation::new(),
+        ))
+        .unwrap_err();
+        assert_eq!(refused.code, "unknown_operation", "{name}");
+    }
     let refused = named_select(
         &["lists.read"],
         ComposeOptions::default(),
