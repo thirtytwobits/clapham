@@ -229,6 +229,66 @@ fn completions_read_the_whole_catalogue() {
 }
 
 #[test]
+fn a_root_namespace_resolves_its_commands_from_the_top_level() {
+    let backend = Scripted::new(catalogue());
+    let cli = connect(backend.clone()).with_root("lists").unwrap();
+    let invocation = parse(&cli, &["app", "document", "edit", "text"]).unwrap();
+    assert_eq!(invocation.name, "lists.document.edit");
+    assert_eq!(invocation.input, json!({"value":"text"}));
+    assert_eq!(
+        backend.requests(),
+        ["resolve lists document edit text", "resolve document"]
+    );
+    for (args, expected) in [
+        (&["app", "lists", "read", "text"][..], "lists.read"),
+        (&["app", "items", "read", "text"], "items.read"),
+        (
+            &["app", "describe", "--value", "lists.read"],
+            "clapham.describe",
+        ),
+    ] {
+        assert_eq!(parse(&cli, args).unwrap().name, expected, "{args:?}");
+    }
+    let text = help(&cli, &["app", "--help"]);
+    for expected in ["broken", "document", "items", "describe"] {
+        assert!(text.contains(expected), "missing {expected}: {text}");
+    }
+    let text = help(&cli, &["app", "document", "--help"]);
+    assert!(text.contains("Edit a document"), "{text}");
+    let command = block_on(cli.command()).unwrap();
+    assert!(command.find_subcommand("lists").unwrap().is_hide_set());
+    let script = block_on(cli.completions(clapham_cli::Shell::Bash)).unwrap();
+    assert!(script.contains("document"), "{script}");
+    assert!(!script.contains("lists"), "{script}");
+}
+
+#[test]
+fn a_root_namespace_command_named_for_another_top_level_command_refuses_when_read() {
+    for (name, args) in [
+        ("lists.items.read", &["app", "items", "read", "text"][..]),
+        ("lists.describe", &["app", "describe"]),
+        ("lists.lists.read", &["app", "lists", "read", "text"]),
+    ] {
+        let mut served = catalogue();
+        served.push(operation(name, "Collide", text()));
+        let cli = connect(Scripted::new(served)).with_root("lists").unwrap();
+        for args in [args, &["app", "--help"]] {
+            assert_eq!(
+                refusal(parse(&cli, args)).code,
+                "cli_configuration",
+                "{name} {args:?}"
+            );
+        }
+        let refused = block_on(cli.completions(clapham_cli::Shell::Bash)).unwrap_err();
+        assert_eq!(refused.code, "cli_configuration", "{name}");
+    }
+    let refused = connect(Scripted::new(catalogue()))
+        .with_root("lists.document")
+        .unwrap_err();
+    assert_eq!(refused.code, "cli_configuration");
+}
+
+#[test]
 fn a_prepared_call_resolves_its_operation_and_an_unserved_one_is_never_sent() {
     let backend = Scripted::new(catalogue());
     let cli = connect(backend.clone());

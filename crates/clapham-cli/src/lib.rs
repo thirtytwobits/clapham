@@ -155,7 +155,7 @@ impl Cli {
         auth: OAuthContext,
     ) -> Result<Self, Refusal> {
         let selection = set.all();
-        let tree = tree::Node::from_operations(selection.operations())?;
+        let tree = tree::Node::from_operations(selection.operations(), None)?;
         let command = settings::command(tree.command(&name.into())?);
         Ok(Self {
             source: Source::Local(Box::new(Local {
@@ -168,6 +168,29 @@ impl Cli {
             deadline: settings::Deadline::default(),
             renderers: output::Renderers::default(),
         })
+    }
+
+    /// Also place the commands of the `namespace` group at the top level, so that `module
+    /// set` runs `namespace.module.set` as `namespace module set` does. Help and completions
+    /// leave out the namespace's own command, unless it is itself an operation. A later call
+    /// replaces the namespace.
+    ///
+    /// A moved command that has the name of another top-level command, or a namespace that
+    /// is not one segment of an operation name, refuses as `cli_configuration`.
+    pub fn with_root(mut self, namespace: &str) -> Result<Self, Refusal> {
+        let namespace = tree::namespace(namespace)?;
+        let tree = match &self.source {
+            Source::Local(local) => {
+                tree::Node::from_operations(local.selection.operations(), Some(&namespace))?
+            }
+            Source::Remote { operations, .. } => tree::Node::from_operations(
+                operations.values().map(|operation| &operation.descriptor),
+                Some(&namespace),
+            )?,
+        };
+        self.command = settings::command(tree.command(self.command.get_name())?);
+        self.tree = tree;
+        Ok(self)
     }
 
     /// A command line over served descriptors, whose inputs are validated locally and

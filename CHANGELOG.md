@@ -9,6 +9,9 @@
   `CLAPHAM-LOCAL/1` greeting and serves it under the authority a `Grantor` builds from its
   `Attachment`. `McpBackend::local` connects the CLI to it, and `bridge` and `bridge_io` carry
   MCP between standard streams and the attachment.
+- `Cli::with_root` and `RemoteCli::with_root`, which also place one namespace's commands at the
+  top level. The namespace's own command stays, hidden from help and completions. A moved
+  command that has the name of another top-level command refuses as `cli_configuration`.
 
 ## 0.9.0
 
