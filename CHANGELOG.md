@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.1
+
+### Fixed
+
+- `clapham-mcp-server` and `clapham-mcp-client` build without dead-code warnings in every
+  feature combination.
+
+### Documentation
+
+[API reference for 0.10.1](https://thirtytwobits.github.io/clapham/v0.10.1/) covers all five library
+crates with all features enabled.
+
 ## 0.10.0
 
 ### Breaking
