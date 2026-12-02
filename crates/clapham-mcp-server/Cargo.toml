@@ -20,6 +20,7 @@ serde_json = "1.0"
 sha2 = "0.11"
 percent-encoding = "2.3"
 tokio = { version = "1", features = ["sync", "macros"] }
+getrandom = { version = "0.4.3", optional = true }
 bytes = { version = "1", optional = true }
 http = { version = "1", optional = true }
 http-body = { version = "1", optional = true }
@@ -27,8 +28,9 @@ http-body-util = { version = "0.1", optional = true }
 tower-service = { version = "0.3", optional = true }
 
 [features]
-default = ["stdio", "http"]
+default = ["stdio", "http", "local"]
 stdio = ["rmcp/transport-io"]
+local = ["stdio", "dep:getrandom", "tokio/net", "tokio/io-util", "tokio/rt", "tokio/time"]
 http = ["dep:uuid", "dep:axum", "dep:oauth2", "dep:reqwest", "rmcp/transport-streamable-http-server", "dep:bytes", "dep:http", "dep:http-body", "dep:http-body-util", "dep:tower-service"]
 
 [lints]

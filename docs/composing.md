@@ -98,5 +98,44 @@ Effects describe behaviour and adapter hints. CLI confirmation does not grant au
 Discovery filters operation-level permissions without evaluating resource policies that
 require invocation input. The invocation must still pass resource authorisation.
 
+## Local authority
+
+A stdio host launches its server and binds verified authority to that private connection. A
+host that is already running, holding the documents and devices an agent wants, cannot be
+launched by the agent's MCP client. It publishes a local attachment instead:
+
+```no_run
+# async fn example(
+#     set: clapham::ComposedSet,
+#     data: std::path::PathBuf,
+#     shutdown: clapham::Cancellation,
+# ) -> Result<(), Box<dyn std::error::Error>> {
+use clapham::OAuthContext;
+use clapham_mcp_server::{Attachment, LocalListener, Server};
+
+let issuer = "https://identity.example.com";
+let audience = "https://lists.example.com";
+let server = Server::new(set, OAuthContext::from_verified(issuer, audience, "host", ["lists:read"]))?;
+let listener = LocalListener::bind(data.join("endpoint.json")).await?;
+listener
+    .serve(
+        server,
+        move |attachment: &Attachment| {
+            let subject = format!("agent:{}", attachment.name());
+            Some(OAuthContext::from_verified(issuer, audience, subject, ["lists:read"]))
+        },
+        shutdown,
+    )
+    .await?;
+# Ok(())
+# }
+```
+
+The command the agent's client launches is `clapham_cli::bridge(path, name)`; the application's
+own CLI connects with `McpBackend::local(path, name)`. The endpoint file's token proves that the
+caller can read the user's data directory. It does not show whether a person or an agent is
+calling: the grantor decides what authority a name earns, and may wait on a confirmation in
+the host's window before granting it. See [the local attachment](mcp.md#local-attachment).
+
 See the [composition reference](composition.md), [call contract](calls.md),
 [MCP adapters](mcp.md) and [conformance guide](conformance.md).

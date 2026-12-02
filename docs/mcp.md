@@ -98,6 +98,32 @@ does not accept refuses the connection with `mcp_unauthenticated`. The server's 
 dispatch, such as an `insufficient_scope` challenge or `server_busy`, reaches the CLI unchanged;
 a bound remote tool receives the bounded `mcp_forbidden` or `mcp_busy` instead.
 
+## Local attachment
+
+MCP's stdio transport has the client launch the server as a subprocess, and an implementation
+using it retrieves credentials from the environment rather than through MCP authorisation. A
+host that is already running is not the client's subprocess, so it serves a local attachment:
+
+- `LocalListener::bind` listens on a loopback port and writes `{"version":1,"port":…,"token":…}`
+  to a file the host names, with a token of 32 random bytes in hex. On Unix the file has mode
+  `0600`. The listener removes the file when it is dropped, if the file still holds its token.
+- A client connects to `127.0.0.1` on that port and sends `CLAPHAM-LOCAL/1 <token> <name>` and a
+  newline, where the name has 1 to 64 ASCII letters, digits, `.`, `_` or `-`. A wrong token, a
+  malformed greeting or an expired greeting deadline closes the connection before the
+  `Grantor` runs.
+- The grantor builds the connection's `OAuthContext` from its `Attachment`, or refuses it by
+  returning `None`, which closes the connection. A granted connection receives
+  `CLAPHAM-LOCAL/1 OK` and a newline, then carries MCP as `Server::serve_io` does, under a clone
+  of the host's `Server` bound to the grant.
+- Connections awaiting a greeting or grant are bounded, 16 by default; one beyond the bound is
+  closed on accept. The greeting deadline is five seconds by default and runs on Tokio's timer
+  or a host's deadline future.
+
+`McpBackend::local` refuses as `local_unavailable` when the endpoint is missing or malformed or
+the host does not accept connections, and as `mcp_unauthenticated` when the host closes the
+attachment. `bridge` copies standard input to the attachment and the attachment to standard
+output; end of input half-closes the attachment, and the bridge returns when the host closes it.
+
 ## Remote connections
 
 The host supplies approved upstream endpoints or process streams, OAuth credentials scoped
@@ -145,6 +171,8 @@ rmcp source paths are relative to the rmcp 3.9.0 crate root.
 | Fact | Source |
 |---|---|
 | A server may answer any request with an SSE stream scoped to that request, carrying notifications before the final response. The notifications must relate to the originating request; `notifications/progress` and `notifications/message` are examples, not a closed set. | [Streamable HTTP: Receiving Messages](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#receiving-messages) |
+| In the stdio transport the client launches the server as a subprocess; messages are delimited by newlines. | [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) |
+| Implementations using the stdio transport should not follow MCP authorisation and instead retrieve credentials from the environment. | [Authorization: Protocol Requirements](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#protocol-requirements) |
 | Every transport carries the same patterns: a request is answered by a response, optionally preceded by notifications scoped to it. stdio carries them as newline-delimited JSON-RPC on one shared channel. | [Message patterns](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns), [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) |
 | Messages on one request's stream arrive in the order sent, because the stream is a single SSE response or a single stdio pipe. | follows from the two rows above |
 | Closing a request's SSE stream cancels that request; on stdio the client sends `notifications/cancelled`. | [Streamable HTTP: Cancellation](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#cancellation), [stdio: Cancellation](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio#cancellation) |

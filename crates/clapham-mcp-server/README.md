@@ -1,7 +1,7 @@
 # clapham-mcp-server
 
 MCP adapters over the transport-independent operation runner. Requires Rust 1.95 and uses
-rmcp 3.9.0. The `stdio` and `http` features can be selected independently.
+rmcp 3.9.0. The `stdio`, `http` and `local` features can be selected independently.
 
 `Server::new` binds verified OAuth authority supplied by the trusted stdio host.
 `HttpServer::new` requires the set's OAuth resource binding and accepts an asynchronous
@@ -29,6 +29,11 @@ let router = HttpServer::new(set, verifier)?.into_router();
 # Ok(())
 # }
 ```
+
+`LocalListener` serves MCP to local clients of a host that is already running. It publishes a
+loopback endpoint and token in a file and serves each connection that presents the token under
+the authority the host's `Grantor` builds from the connection's `Attachment`. See
+[the local attachment](../../docs/mcp.md#local-attachment).
 
 `into_router` mounts `/mcp` and the protected-resource metadata. The application owns its
 listener, TLS and shutdown. `handle` allows explicit mounting. HTTP uses rmcp's Host/Origin policy and bounded

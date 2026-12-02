@@ -7,7 +7,9 @@ grant. Each invocation resolves the command its arguments name and builds that c
 arguments, help and input validation; completions read every command. `McpBackend` calls the
 daemon's MCP server,
 over Streamable HTTP with a token supplied by the application's OAuth client or credential
-store, or over the standard streams of a daemon the host launched.
+store, over the standard streams of a daemon the host launched, or through the local
+attachment of a host that is already running. `bridge` carries MCP between a process's
+standard streams and a local attachment, for an MCP client that launches a command.
 
 ```no_run
 use clapham::Bounds;

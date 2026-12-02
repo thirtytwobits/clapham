@@ -12,11 +12,17 @@ pub use oauth::OAuthIntrospector;
 mod mapping;
 mod records;
 pub use records::{ACKNOWLEDGE_REQUEST, RECORD_NOTIFICATION, RECORDS_EXTENSION};
+#[cfg(feature = "local")]
+mod local;
 mod resource;
 #[cfg(all(test, feature = "stdio", feature = "http"))]
 mod rmcp_facts;
 #[cfg(feature = "stdio")]
 mod stdio;
+#[cfg(feature = "local")]
+pub use local::{
+    Attachment, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, valid_attachment_name,
+};
 
 use std::{borrow::Cow, ops::Bound, sync::Arc};
 
@@ -98,6 +104,13 @@ impl Server {
         };
         server.validate_resources()?;
         Ok(server)
+    }
+
+    /// The same server, sharing admission and execution state, bound to `auth`.
+    #[cfg(feature = "local")]
+    pub(crate) fn bound_to(mut self, auth: OAuthContext) -> Self {
+        self.auth = auth;
+        self
     }
 
     /// Register MCP resource URI templates against query operations.

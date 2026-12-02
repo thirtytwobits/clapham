@@ -385,6 +385,7 @@ dependencies = [
  "axum",
  "bytes",
  "clapham",
+ "getrandom 0.4.3",
  "http",
  "http-body",
  "http-body-util",

@@ -34,7 +34,9 @@ behaviour; confirmation grants no authority. Resource policies receive verified 
 typed input before handler dispatch, including grant-specific resource restrictions.
 
 HTTP introspection is bounded to 64 KiB and uses the OAuth library and validates activity, issuer, audience, subject,
-expiry and not-before. A stdio host binds verified authority to its private connection.
+expiry and not-before. A stdio host binds verified authority to its private connection. A
+local attachment is served under the authority the host's grantor builds, only after the
+connection presents the endpoint file's token in a well-formed greeting before its deadline.
 Request arguments and metadata cannot replace authority. Scope elevation is controlled by
 the authorisation server.
 
@@ -46,7 +48,15 @@ Evidence: [core permission tests](../crates/clapham/tests/configuration.rs),
 `introspected_authority_checks_activity_issuer_audience_and_validity`;
 [HTTP/CLI integration](../crates/clapham-conformance/tests/oauth_operations.rs),
 `verified_grants_scopes_resource_policies_and_cli_records_share_one_runner` and
-`oversized_terminal_outcomes_report_the_size_error_without_rewriting_domain_refusals`.
+`oversized_terminal_outcomes_report_the_size_error_without_rewriting_domain_refusals`;
+[local attachment tests](../crates/clapham-conformance/tests/mcp_local.rs),
+`a_local_attachment_is_served_under_the_grant_built_from_its_name`,
+`a_wrong_token_or_malformed_greeting_closes_before_the_grantor_runs`,
+`a_refused_grant_closes_the_attachment_as_unauthenticated`,
+`a_greeting_that_misses_its_deadline_is_closed`,
+`connections_beyond_the_pending_bound_are_closed_on_accept`,
+`the_endpoint_file_is_readable_by_its_owner_alone` and
+`a_listener_leaves_an_endpoint_file_another_listener_replaced`.
 
 ## C03: One atomic configuration path
 
