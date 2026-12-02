@@ -225,6 +225,7 @@ pub(crate) fn acknowledge(
 }
 
 /// Whether `message` is a request acknowledging a record.
+#[cfg(feature = "stdio")]
 pub(crate) fn is_acknowledgement(message: &ClientJsonRpcMessage) -> bool {
     matches!(message, JsonRpcMessage::Request(request)
         if matches!(&request.request, ClientRequest::CustomRequest(custom) if custom.method == ACKNOWLEDGE_REQUEST))

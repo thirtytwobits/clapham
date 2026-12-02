@@ -22,6 +22,7 @@ const ACKNOWLEDGE_REQUEST: &str = "io.github.thirtytwobits.clapham/acknowledge";
 
 struct Entry {
     records: mpsc::UnboundedSender<(u64, Value)>,
+    #[cfg(any(feature = "stdio", feature = "http"))]
     pending: Arc<AtomicBool>,
 }
 
@@ -54,6 +55,7 @@ impl Drop for Route {
 }
 
 /// The records token of a record notification.
+#[cfg(any(feature = "stdio", feature = "http"))]
 fn record_token(message: &ServerJsonRpcMessage) -> Option<&str> {
     let ServerJsonRpcMessage::Notification(notification) = message else {
         return None;
@@ -76,6 +78,7 @@ impl Routes {
             token.clone(),
             Entry {
                 records: sender,
+                #[cfg(any(feature = "stdio", feature = "http"))]
                 pending: pending.clone(),
             },
         );
@@ -87,6 +90,7 @@ impl Routes {
         }
     }
     /// Whether `token` names a call that holds no record.
+    #[cfg(any(feature = "stdio", feature = "http"))]
     pub fn awaits(&self, token: &str) -> bool {
         self.0
             .lock()
@@ -96,11 +100,13 @@ impl Routes {
     }
     /// Whether `message` is the record its call awaits, which the lifetime byte budget
     /// does not charge.
+    #[cfg(any(feature = "stdio", feature = "http"))]
     pub fn paced(&self, message: &ServerJsonRpcMessage) -> bool {
         record_token(message).is_some_and(|token| self.awaits(token))
     }
     /// As [`Self::paced`], and mark the record as the one its call holds, which the
     /// lifetime notification budget does not count.
+    #[cfg(any(feature = "stdio", feature = "http"))]
     pub fn admit(&self, message: &ServerJsonRpcMessage) -> bool {
         let Some(token) = record_token(message) else {
             return false;
