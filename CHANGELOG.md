@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 ### Breaking
 
@@ -31,6 +31,9 @@
 ### Documentation
 
 - `docs/mcp.md` cites the rmcp 3.11.0 source for each rmcp fact.
+
+[API reference for 0.10.0](https://thirtytwobits.github.io/clapham/v0.10.0/) covers all five library
+crates with all features enabled.
 
 ## 0.9.0
 
