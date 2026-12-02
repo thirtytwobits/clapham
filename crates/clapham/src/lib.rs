@@ -19,7 +19,7 @@ mod typed;
 
 pub use auth::{OAuthContext, OAuthResource};
 pub use bounds::{Bounds, InvalidBounds};
-pub use builtins::{ApplicationInfo, Catalogue, VersionInfo};
+pub use builtins::{ApplicationInfo, BuiltIn, Catalogue, VersionInfo};
 pub use call::{
     Call, Cancellation, CheckedHandlerFuture, ConversionFailure, Evidence, Handler, HandlerFuture,
     Outcome, RecordSink,

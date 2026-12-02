@@ -735,6 +735,19 @@ fn a_type_next_to_ref_controls_the_argument_spelling_and_conversion() {
 /// A command line over one query operation for each of `names`, each contributed under its
 /// namespace and returning its own name.
 fn named(names: &[&str]) -> Cli {
+    named_with(names, ComposeOptions::default(), None)
+}
+
+/// [`named`], composed with `options` and selecting `selected`, or every operation.
+fn named_with(names: &[&str], options: ComposeOptions, selected: Option<&[&str]>) -> Cli {
+    named_select(names, options, selected).unwrap()
+}
+
+fn named_select(
+    names: &[&str],
+    options: ComposeOptions,
+    selected: Option<&[&str]>,
+) -> Result<Cli, clapham::Refusal> {
     let mut namespaces = std::collections::BTreeMap::<String, Contribution>::new();
     for name in names {
         let mut operation = descriptor(json!({"type":"object"}));
@@ -751,16 +764,15 @@ fn named(names: &[&str]) -> Cli {
         namespaces.insert(namespace, contribution);
     }
     let contributions = namespaces.into_values();
-    let set = clapham::compose(contributions, Bounds::default()).unwrap();
-    Cli::new(
-        "test",
-        set,
-        oauth_context(
-            "account",
-            &["lists:read", "lists:write", "lists:admin", "items:tick"][..],
-        ),
-    )
-    .unwrap()
+    let set = compose_with_options(contributions, Bounds::default(), options).unwrap();
+    let auth = oauth_context(
+        "account",
+        &["lists:read", "lists:write", "lists:admin", "items:tick"][..],
+    );
+    match selected {
+        Some(selected) => Cli::selected("test", set, selected.iter().copied(), auth),
+        None => Cli::new("test", set, auth),
+    }
 }
 
 #[test]
@@ -812,6 +824,119 @@ fn a_root_namespace_command_named_for_another_top_level_command_refuses() {
     // A root namespace that is absent moves nothing.
     let cli = named(&["items.read"]).with_root("lists").unwrap();
     assert_eq!(run(&cli, &["test", "items", "read"]).unwrap(), "items.read");
+}
+
+#[test]
+fn a_selection_limits_the_commands_and_calls_to_the_selected_operations() {
+    let cli = named_with(
+        &["lists.read", "items.read"],
+        ComposeOptions::default(),
+        Some(&["lists.read"]),
+    );
+    assert_eq!(run(&cli, &["test", "lists", "read"]).unwrap(), "lists.read");
+    let command = cli.command();
+    for name in ["items", "clapham", "describe"] {
+        assert!(command.find_subcommand(name).is_none(), "{name}");
+    }
+    let Err(CliError::Refusal(refused)) = run(&cli, &["test", "items", "read"]) else {
+        panic!("an unselected command must not parse")
+    };
+    assert_eq!(refused.code, "usage");
+    let refused = block_on(cli.call(
+        clapham_cli::Invocation::new("items.read", json!({})),
+        RecordSink::default(),
+        Cancellation::new(),
+    ))
+    .unwrap_err();
+    assert_eq!(refused.code, "unknown_operation");
+    // Confirmation and locality apply only to selected operations.
+    let mut read = descriptor(json!({"type":"object"}));
+    read.name = "lists.read".parse().unwrap();
+    let mut purge = descriptor(json!({"type":"object"}));
+    purge.name = "lists.purge".parse().unwrap();
+    purge.effect = clapham::Effect::Destructive;
+    let mut watch = descriptor(json!({"type":"object"}));
+    watch.name = "lists.watch".parse().unwrap();
+    watch.locality = clapham::Locality::Daemon;
+    let unreached = |_: Call| async { unreachable!("an unselected operation is never called") };
+    let set = clapham::compose(
+        [Contribution::new("lists")
+            .operation(read, unreached)
+            .operation(purge, unreached)
+            .operation(watch, unreached)],
+        Bounds::default(),
+    )
+    .unwrap();
+    let cli = Cli::selected(
+        "test",
+        set,
+        ["lists.read"],
+        oauth_context("account", &["lists:read"][..]),
+    )
+    .unwrap();
+    for name in ["lists.purge", "lists.watch"] {
+        let refused = block_on(cli.call(
+            clapham_cli::Invocation::new(name, json!({})),
+            RecordSink::default(),
+            Cancellation::new(),
+        ))
+        .unwrap_err();
+        assert_eq!(refused.code, "unknown_operation", "{name}");
+    }
+    let refused = named_select(
+        &["lists.read"],
+        ComposeOptions::default(),
+        Some(&["lists.missing"]),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code, "unknown_operation");
+}
+
+#[test]
+fn describe_is_an_ordinary_command_while_clapham_describe_is_unselected() {
+    let options = || ComposeOptions {
+        built_ins: [(
+            "lists.describe".parse().unwrap(),
+            clapham::BuiltIn::Describe,
+        )]
+        .into(),
+        ..ComposeOptions::default()
+    };
+    let cli = named_with(
+        &["lists.read"],
+        options(),
+        Some(&["lists.read", "lists.describe"]),
+    )
+    .with_root("lists")
+    .unwrap();
+    let listed = run(&cli, &["test", "describe"]).unwrap();
+    let names: Vec<_> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|operation| operation["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["lists.describe", "lists.read"]);
+    // `clapham.describe` reserves the top-level `describe` command.
+    let refused = named_with(&["lists.read"], options(), None)
+        .with_root("lists")
+        .unwrap_err();
+    assert_eq!(refused.code, "cli_configuration");
+    assert!(
+        refused.message.contains("lists.describe"),
+        "{}",
+        refused.message
+    );
+    // Without `clapham.describe`, a `describe` namespace is an ordinary command.
+    let cli = named_with(
+        &["describe.read"],
+        ComposeOptions::default(),
+        Some(&["describe.read"]),
+    );
+    assert_eq!(
+        run(&cli, &["test", "describe", "read"]).unwrap(),
+        "describe.read"
+    );
 }
 
 fn oauth_context(subject: impl Into<String>, scopes: &[&str]) -> clapham::OAuthContext {

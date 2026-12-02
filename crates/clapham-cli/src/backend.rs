@@ -214,30 +214,36 @@ impl RemoteCli {
     /// The command line for the node `args` name.
     async fn scoped(&self, args: &[OsString]) -> Result<Cli, Refusal> {
         let path = command_path(args);
-        if path.first().is_some_and(|first| first != "completions")
+        let first = path.first().map(String::as_str);
+        if first.is_some_and(|first| first != tree::COMPLETIONS)
             && let Some(resolution) = self.lifted(&path).await?
         {
             let depth = resolution.depth - 1;
             return self.build(&path[..depth], resolution, None);
         }
-        match path.first().map(String::as_str) {
-            Some("completions") => self.full().await,
-            Some("describe") => {
-                // A served `describe` namespace would collide with the built-in command.
-                if self.backend.resolve(vec!["describe".into()]).await?.depth > 0 {
+        if first == Some(tree::DESCRIBE) {
+            // `describe` is the built-in command while the service serves `clapham.describe`.
+            let mut served = vec!["clapham".to_owned()];
+            served.extend(path.iter().cloned());
+            let resolution = self.backend.resolve(served).await?;
+            if resolution.depth >= 2 {
+                if self
+                    .backend
+                    .resolve(vec![tree::DESCRIBE.into()])
+                    .await?
+                    .depth
+                    > 0
+                {
                     return Err(crate::configuration(
                         "describe collides with a built-in command",
                     ));
                 }
-                let mut served = vec!["clapham".to_owned()];
-                served.extend(path.iter().cloned());
-                let resolution = self.backend.resolve(served).await?;
-                if resolution.depth >= 2 {
-                    let depth = resolution.depth - 1;
-                    return self.build(&path[..depth], resolution, None);
-                }
-                self.root().await
+                let depth = resolution.depth - 1;
+                return self.build(&path[..depth], resolution, None);
             }
+        }
+        match first {
+            Some(tree::COMPLETIONS) => self.full().await,
             _ => {
                 let resolution = self.backend.resolve(path.clone()).await?;
                 if resolution.depth == 0 {
@@ -261,7 +267,8 @@ impl RemoteCli {
         if resolution.depth < 2 {
             return Ok(None);
         }
-        if tree::BUILT_INS.contains(&first.as_str())
+        if first == tree::COMPLETIONS
+            || (first == tree::DESCRIBE && self.describe().await?.is_some())
             || self.backend.resolve(vec![first.clone()]).await?.depth > 0
         {
             return Err(tree::collision(root, first));
@@ -269,9 +276,14 @@ impl RemoteCli {
         Ok(Some(resolution))
     }
 
-    async fn root(&self) -> Result<Cli, Refusal> {
-        let resolution = self.backend.resolve(Vec::new()).await?;
-        self.root_from(resolution).await
+    /// The served `clapham.describe` descriptor, which the top-level `describe` command runs.
+    async fn describe(&self) -> Result<Option<Operation>, Refusal> {
+        Ok(self
+            .backend
+            .resolve(vec!["clapham".into(), tree::DESCRIBE.into()])
+            .await?
+            .operation
+            .filter(|operation| operation.name.as_str() == "clapham.describe"))
     }
 
     /// The root command, which also lists `describe` when the service admits it.
@@ -281,11 +293,7 @@ impl RemoteCli {
             .iter()
             .any(|child| child.segment == "clapham" && child.group)
         {
-            self.backend
-                .resolve(vec!["clapham".into(), "describe".into()])
-                .await?
-                .operation
-                .filter(|operation| operation.name.as_str() == "clapham.describe")
+            self.describe().await?
         } else {
             None
         };

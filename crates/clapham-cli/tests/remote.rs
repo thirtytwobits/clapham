@@ -199,7 +199,7 @@ fn describe_runs_the_served_describe_operation() {
     assert_eq!(invocation.input, json!({"value":"lists.read"}));
     assert_eq!(
         backend.requests(),
-        ["resolve describe", "resolve clapham describe"]
+        ["resolve clapham describe", "resolve describe"]
     );
 }
 
@@ -286,6 +286,60 @@ fn a_root_namespace_command_named_for_another_top_level_command_refuses_when_rea
         .with_root("lists.document")
         .unwrap_err();
     assert_eq!(refused.code, "cli_configuration");
+}
+
+/// The catalogue without the `clapham` namespace, with `extra` added.
+fn without_clapham(extra: &[&str]) -> Vec<Operation> {
+    let mut served: Vec<_> = catalogue()
+        .into_iter()
+        .filter(|operation| operation.name.namespace() != Some("clapham"))
+        .collect();
+    for name in extra {
+        let mut added = catalogue().remove(0);
+        if name.ends_with(".describe") {
+            added.name = name.parse().unwrap();
+            added.description = format!("Run {name}.");
+        } else {
+            added = operation(name, "Read a description", text());
+        }
+        served.push(added);
+    }
+    served
+}
+
+#[test]
+fn describe_is_an_ordinary_command_while_the_service_does_not_serve_clapham_describe() {
+    let cli = connect(Scripted::new(without_clapham(&["lists.describe"])))
+        .with_root("lists")
+        .unwrap();
+    let text = help(&cli, &["app", "--help"]);
+    assert!(text.contains("describe"), "{text}");
+    assert!(!text.contains("clapham"), "{text}");
+    assert_eq!(
+        parse(&cli, &["app", "describe"]).unwrap().name,
+        "lists.describe"
+    );
+    let cli = connect(Scripted::new(without_clapham(&["describe.read"])));
+    assert_eq!(
+        parse(&cli, &["app", "describe", "read", "text"])
+            .unwrap()
+            .name,
+        "describe.read"
+    );
+    assert!(help(&cli, &["app", "--help"]).contains("describe"));
+    let cli = connect(Scripted::new(without_clapham(&[
+        "lists.describe",
+        "describe.read",
+    ])))
+    .with_root("lists")
+    .unwrap();
+    for args in [&["app", "describe"][..], &["app", "--help"]] {
+        assert_eq!(
+            refusal(parse(&cli, args)).code,
+            "cli_configuration",
+            "{args:?}"
+        );
+    }
 }
 
 #[test]

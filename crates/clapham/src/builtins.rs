@@ -21,6 +21,16 @@ pub enum Catalogue {
     Operation(Box<Operation>),
 }
 
+/// A built-in operation that composition can also add under a contributed namespace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BuiltIn {
+    /// `clapham.describe`: the operations admitted to the caller, or one by name.
+    Describe,
+    /// `clapham.version`: the library version and the application's identity.
+    Version,
+}
+
 /// The host application's identity, recorded at composition without rewriting it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -128,15 +138,18 @@ impl Describe {
     }
 }
 
-pub(crate) fn operations(
-    describe: Arc<Describe>,
-    application: Option<ApplicationInfo>,
-) -> [(Operation, Dispatch); 2] {
+/// `built_in`'s descriptor under `name`, with its dispatch.
+pub(crate) fn operation(
+    built_in: BuiltIn,
+    name: crate::OperationName,
+    describe: &Arc<Describe>,
+    application: Option<&ApplicationInfo>,
+) -> (Operation, Dispatch) {
     let message_bytes = describe.message_bytes;
-    [
-        (
+    match built_in {
+        BuiltIn::Describe => (
             descriptor(
-                "clapham.describe",
+                name,
                 "Describe the selected operations admitted to this caller, or one by name.",
                 json!({ "type": "object", "properties": { "name": { "type": "string" } }, "additionalProperties": false }),
                 crate::schema::catalogue_schema(),
@@ -146,11 +159,11 @@ pub(crate) fn operations(
                 ]
                 .into(),
             ),
-            Dispatch::Describe(describe),
+            Dispatch::Describe(describe.clone()),
         ),
-        (
+        BuiltIn::Version => (
             descriptor(
-                "clapham.version",
+                name,
                 "Read the library version and the application's recorded name and version.",
                 json!({ "type": "object", "additionalProperties": false }),
                 schemars::schema_for!(VersionInfo),
@@ -159,13 +172,19 @@ pub(crate) fn operations(
             Dispatch::Version {
                 info: VersionInfo {
                     clapham: env!("CARGO_PKG_VERSION").into(),
-                    application,
+                    application: application.cloned(),
                 },
                 message_bytes,
             },
         ),
-    ]
+    }
 }
+
+/// The built-ins every composed set includes, under the `clapham` namespace.
+pub(crate) const RESERVED: [(BuiltIn, &str); 2] = [
+    (BuiltIn::Describe, "clapham.describe"),
+    (BuiltIn::Version, "clapham.version"),
+];
 
 fn bounded_outcome(result: &impl Serialize, message_bytes: usize) -> CallResult {
     // Count through a bounded writer before allocating the structured result.
@@ -182,14 +201,14 @@ fn bounded_outcome(result: &impl Serialize, message_bytes: usize) -> CallResult 
 }
 
 fn descriptor(
-    name: &str,
+    name: crate::OperationName,
     description: &str,
     input: Value,
     output: schemars::Schema,
     refusals: std::collections::BTreeMap<String, Category>,
 ) -> Operation {
     Operation {
-        name: name.parse().expect("built-in operation names are valid"),
+        name,
         title: None,
         description: description.into(),
         input: input.as_object().expect("input has an object root").clone(),

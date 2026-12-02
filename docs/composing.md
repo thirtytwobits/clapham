@@ -87,6 +87,20 @@ are required. Configuration adds restrictions to intrinsic provider requirements
 OAuth-authenticated MCP connection, discovers/binds selected tools, then registers its
 contribution with `register_connection`. Incoming tokens are not forwarded to upstream servers.
 
+## Built-in operations
+
+Every composed set includes `clapham.describe` and `clapham.version`. Discovery takes its
+admission decision from `clapham.describe`, so the catalogue and resolve extensions answer
+whether or not a selection exposes it. A front end shows a built-in only when its selection
+includes it: `Server::select` for MCP and `Cli::selected` for the in-process CLI. A served CLI
+follows its server's selection.
+
+`ComposeOptions::built_ins` also adds a built-in under a name in a contributed namespace, such
+as `lists.describe`, so that an application presents it as one of its own operations. The
+alias answers as its built-in does, and the gate admits each call to it under its own name.
+The MCP server reports `ComposeOptions::application` as its identity, or Clapham's name and
+version when composition recorded none.
+
 ## Authorisation
 
 The same subject may have multiple grants. An interactive grant can carry `lists:read`,

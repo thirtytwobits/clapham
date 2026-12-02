@@ -6,10 +6,10 @@ use std::sync::{
 };
 
 use clapham::{
-    Admission, ApplicationInfo, Bounds, Call, CallResult, Cancellation, Catalogue, Category,
-    ComposeOptions, ComposedSet, CompositionCode, Contribution, Effect, Evidence, Handler,
-    HandlerFuture, Locality, OAuthContext, Operation, Outcome, RecordSink, Selection, VersionInfo,
-    compose, compose_with_options,
+    Admission, ApplicationInfo, Bounds, BuiltIn, Call, CallResult, Cancellation, Catalogue,
+    Category, ComposeOptions, ComposedSet, CompositionCode, Contribution, Effect, Evidence,
+    Handler, HandlerFuture, Locality, OAuthContext, Operation, Outcome, RecordSink, Selection,
+    VersionInfo, compose, compose_with_options,
 };
 use futures_executor::block_on;
 use serde_json::{Value, json};
@@ -457,6 +457,97 @@ fn version_reports_the_core_and_exact_application_metadata_from_composition() {
     );
     // Identity is result metadata; it does not alter the operation contract.
     assert_eq!(set.revision(), default.revision());
+}
+
+fn aliased(built_ins: &[(&str, BuiltIn)]) -> Result<ComposedSet, clapham::CompositionError> {
+    compose_with_options(
+        [contribution()],
+        Bounds::default(),
+        ComposeOptions {
+            application: Some(ApplicationInfo {
+                name: "lists".into(),
+                version: "2.0.0".into(),
+            }),
+            built_ins: built_ins
+                .iter()
+                .map(|(name, built_in)| (name.parse().unwrap(), *built_in))
+                .collect(),
+            ..ComposeOptions::default()
+        },
+    )
+}
+
+#[test]
+fn a_built_in_alias_answers_as_its_built_in_does_under_a_contributed_name() {
+    let set = aliased(&[
+        ("lists.describe", BuiltIn::Describe),
+        ("lists.about", BuiltIn::Version),
+    ])
+    .unwrap();
+    for (alias, built_in) in [
+        ("lists.describe", "clapham.describe"),
+        ("lists.about", "clapham.version"),
+    ] {
+        let mut descriptor = set.get(alias).unwrap().descriptor().clone();
+        descriptor.name = built_in.parse().unwrap();
+        assert_eq!(
+            &descriptor,
+            set.get(built_in).unwrap().descriptor(),
+            "{alias}"
+        );
+    }
+    let kind = &["lists:read", "lists:write", "lists:admin", "items:tick"][..];
+    // A selection without the `clapham` namespace still describes and versions.
+    let selection = set
+        .select(["lists.get", "lists.describe", "lists.about"])
+        .unwrap();
+    let listed = call(&set, &selection, kind, "lists.describe", json!({}))
+        .unwrap()
+        .result
+        .unwrap();
+    assert_eq!(
+        names(listed),
+        ["lists.about", "lists.describe", "lists.get"]
+    );
+    let version = call(&set, &selection, kind, "lists.about", json!({}))
+        .unwrap()
+        .result
+        .unwrap();
+    assert_eq!(
+        version,
+        call(&set, &set.all(), kind, "clapham.version", json!({}))
+            .unwrap()
+            .result
+            .unwrap()
+    );
+    for name in ["clapham.describe", "clapham.version"] {
+        assert_eq!(
+            call(&set, &selection, kind, name, json!({}))
+                .unwrap_err()
+                .code,
+            "unknown_operation"
+        );
+    }
+    assert_eq!(set.application().unwrap().name, "lists");
+    assert!(
+        compose([], Bounds::default())
+            .unwrap()
+            .application()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_built_in_alias_must_be_a_new_name_in_a_contributed_namespace() {
+    for (name, code) in [
+        ("items.describe", CompositionCode::InvalidName),
+        ("lists.get", CompositionCode::DuplicateOperation),
+        ("clapham.describe", CompositionCode::InvalidName),
+        ("clapham.listing", CompositionCode::InvalidName),
+    ] {
+        let error = aliased(&[(name, BuiltIn::Describe)]).err().unwrap();
+        assert_eq!(error.code, code, "{name}: {error}");
+    }
 }
 
 #[test]

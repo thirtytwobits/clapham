@@ -57,6 +57,60 @@ pub fn clapham::Admission::as_out(&mut self) -> outref::Out<'_, T>
 impl<T> typenum::type_operators::Same for clapham::Admission
 pub type clapham::Admission::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::Admission where T: ?core::marker::Sized
+#[non_exhaustive] pub enum clapham::BuiltIn
+pub clapham::BuiltIn::Describe
+pub clapham::BuiltIn::Version
+impl core::clone::Clone for clapham::BuiltIn
+pub fn clapham::BuiltIn::clone(&self) -> Self
+impl core::cmp::Eq for clapham::BuiltIn
+impl core::cmp::PartialEq for clapham::BuiltIn
+pub fn clapham::BuiltIn::eq(&self, &Self) -> bool
+impl core::fmt::Debug for clapham::BuiltIn
+pub fn clapham::BuiltIn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for clapham::BuiltIn
+pub fn clapham::BuiltIn::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for clapham::BuiltIn
+impl core::marker::StructuralPartialEq for clapham::BuiltIn
+impl core::marker::Freeze for clapham::BuiltIn
+impl core::marker::Send for clapham::BuiltIn
+impl core::marker::Sync for clapham::BuiltIn
+impl core::marker::Unpin for clapham::BuiltIn
+impl core::marker::UnsafeUnpin for clapham::BuiltIn
+impl core::panic::unwind_safe::RefUnwindSafe for clapham::BuiltIn
+impl core::panic::unwind_safe::UnwindSafe for clapham::BuiltIn
+impl<Q, K> equivalent::Equivalent<K> for clapham::BuiltIn where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+pub fn clapham::BuiltIn::equivalent(&self, &K) -> bool
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Initialized, zerocopy::pointer::invariant::Initialized> for clapham::BuiltIn where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<ST, DT> zerocopy::pointer::invariant::CastableFrom<ST, zerocopy::pointer::invariant::Uninit, zerocopy::pointer::invariant::Uninit> for clapham::BuiltIn where ST: ?core::marker::Sized, DT: ?core::marker::Sized
+impl<T, U> core::convert::Into<U> for clapham::BuiltIn where U: core::convert::From<T>
+pub fn clapham::BuiltIn::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for clapham::BuiltIn where U: core::convert::Into<T>
+pub type clapham::BuiltIn::Error = never
+pub fn clapham::BuiltIn::try_from(U) -> core::result::Result<T, never>
+impl<T, U> core::convert::TryInto<U> for clapham::BuiltIn where U: core::convert::TryFrom<T>
+pub type clapham::BuiltIn::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn clapham::BuiltIn::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for clapham::BuiltIn where T: core::clone::Clone
+pub type clapham::BuiltIn::Owned = T
+pub fn clapham::BuiltIn::clone_into(&self, &mut T)
+pub fn clapham::BuiltIn::to_owned(&self) -> T
+impl<T> core::any::Any for clapham::BuiltIn where T: 'static + ?core::marker::Sized
+pub fn clapham::BuiltIn::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for clapham::BuiltIn where T: ?core::marker::Sized
+pub fn clapham::BuiltIn::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for clapham::BuiltIn where T: ?core::marker::Sized
+pub fn clapham::BuiltIn::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for clapham::BuiltIn where T: core::clone::Clone
+pub unsafe fn clapham::BuiltIn::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for clapham::BuiltIn
+pub fn clapham::BuiltIn::from(T) -> T
+impl<T> dyn_clone::DynClone for clapham::BuiltIn where T: core::clone::Clone
+pub fn clapham::BuiltIn::__clone_box(&self, dyn_clone::sealed::Private) -> *mut ()
+impl<T> outref::AsOut<T> for clapham::BuiltIn where T: core::marker::Copy
+pub fn clapham::BuiltIn::as_out(&mut self) -> outref::Out<'_, T>
+impl<T> typenum::type_operators::Same for clapham::BuiltIn
+pub type clapham::BuiltIn::Output = T
+impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::BuiltIn where T: ?core::marker::Sized
 pub enum clapham::Catalogue
 pub clapham::Catalogue::Operation(alloc::boxed::Box<clapham::Operation>)
 pub clapham::Catalogue::Operations(alloc::vec::Vec<clapham::Operation>)
@@ -936,6 +990,7 @@ pub type clapham::CliSettings::Output = T
 impl<T> zerocopy::pointer::invariant::Read<zerocopy::pointer::invariant::Exclusive, zerocopy::pointer::invariant::BecauseExclusive> for clapham::CliSettings where T: ?core::marker::Sized
 pub struct clapham::ComposeOptions
 pub clapham::ComposeOptions::application: core::option::Option<clapham::ApplicationInfo>
+pub clapham::ComposeOptions::built_ins: alloc::collections::btree::map::BTreeMap<clapham::OperationName, clapham::BuiltIn>
 pub clapham::ComposeOptions::execution: clapham::ExecutionMode
 pub clapham::ComposeOptions::gate: alloc::rcs::arc::Arc<dyn clapham::Gate>
 pub clapham::ComposeOptions::oauth: core::option::Option<clapham::OAuthResource>
@@ -1025,6 +1080,7 @@ pub async fn clapham::ComposedSet::call(&self, &clapham::Selection, clapham::OAu
 pub fn clapham::ComposedSet::discovery<'a>(&'a self, &'a clapham::Selection, &'a clapham::OAuthContext) -> core::result::Result<clapham::Discovery<'a>, clapham::Refusal>
 pub fn clapham::ComposedSet::select<I, S>(&self, I) -> core::result::Result<clapham::Selection, clapham::Refusal> where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::AsRef<str>
 impl clapham::ComposedSet
+pub fn clapham::ComposedSet::application(&self) -> core::option::Option<&clapham::ApplicationInfo>
 pub fn clapham::ComposedSet::bounds(&self) -> &clapham::Bounds
 pub fn clapham::ComposedSet::get(&self, &str) -> core::option::Option<&clapham::ComposedOperation>
 pub fn clapham::ComposedSet::oauth_resource(&self) -> core::option::Option<&clapham::OAuthResource>

@@ -221,13 +221,17 @@ Named discovery hides unknown, unselected and denied names consistently. Invocat
 permissions and resource access. Built-in discovery and version consume the same budgets as
 contributed operations. Discovery is bounded, and resource policies are deferred until calls.
 The gate's decision for `clapham.describe` admits or refuses discovery as a whole. A paged read
-consults the gate for each operation once, on the page that holds it.
+consults the gate for each operation once, on the page that holds it. An unselected built-in
+refuses as any unselected operation does. An alias in `ComposeOptions::built_ins` answers as
+its built-in does and is admitted under its own name.
 
 Evidence: [built-in tests](../crates/clapham/tests/builtins.rs),
 `selection_membership_and_admission_hide_names_with_the_same_unknown_refusal`,
 `discovery_rechecks_changing_gate_state_on_each_request`,
-`discovery_accepts_the_exact_utf8_result_budget_and_refuses_one_byte_less` and
-`version_reports_the_core_and_exact_application_metadata_from_composition`;
+`discovery_accepts_the_exact_utf8_result_budget_and_refuses_one_byte_less`,
+`version_reports_the_core_and_exact_application_metadata_from_composition`,
+`a_built_in_alias_answers_as_its_built_in_does_under_a_contributed_name` and
+`a_built_in_alias_must_be_a_new_name_in_a_contributed_namespace`;
 [resolution tests](../crates/clapham/tests/resolution.rs),
 `admission_follows_selection_scopes_gate_and_resource_binding`,
 `denying_describe_refuses_discovery` and
@@ -250,14 +254,18 @@ as `mcp_unauthenticated`; the daemon's refusal before dispatch, such as `insuffi
 or `server_busy`, reaches the CLI unchanged. Whole-object JSON and property arguments cannot be mixed.
 Confirmation and unsupported-preview parsing precede stdin reads. Human output uses
 fields/tables; pipes use versioned NDJSON. HTTP disables redirects and retries. Trusted
-in-process CLI embedding requires host-verified authority.
+in-process CLI embedding requires host-verified authority and runs only its selection. The
+top-level `describe` command runs `clapham.describe` only while it is selected or served. The
+MCP server reports the application's identity where composition recorded one.
 
 MCP tools/resources use rmcp and the shared runner. HTTP authenticates each request before
 body consumption; concurrent requests keep separate contexts. Byte/request budgets remain
 finite. Oversized existing refusals are not replaced by different domain codes.
 
 Evidence: [CLI tests](../crates/clapham-cli/tests/tree.rs),
-`json_cannot_mix_with_positionals_and_unknown_arguments_are_usage`;
+`json_cannot_mix_with_positionals_and_unknown_arguments_are_usage`,
+`a_selection_limits_the_commands_and_calls_to_the_selected_operations` and
+`describe_is_an_ordinary_command_while_clapham_describe_is_unselected`;
 [execution tests](../crates/clapham-cli/tests/execution.rs),
 `confirmations_and_dry_runs_are_checked_before_stdin_is_read`;
 [CLI over MCP](../crates/clapham-conformance/tests/cli_mcp.rs),
@@ -273,11 +281,13 @@ Evidence: [CLI tests](../crates/clapham-cli/tests/tree.rs),
 `concurrent_requests_keep_their_own_authenticated_auths`;
 [MCP tests](../crates/clapham-conformance/tests/mcp.rs),
 `the_catalogue_extension_lists_the_selection_without_exposing_describe`,
-`resolve_returns_the_deepest_admitted_node_and_pages_its_children` and
-`oversized_refusal_closes_instead_of_changing_its_code`;
+`resolve_returns_the_deepest_admitted_node_and_pages_its_children`,
+`oversized_refusal_closes_instead_of_changing_its_code` and
+`discovery_reports_the_application_identity_or_clapham`;
 [remote CLI tests](../crates/clapham-cli/tests/remote.rs),
-`connecting_reads_nothing_and_an_invocation_resolves_only_its_command` and
-`an_invocation_compiles_only_the_input_schema_of_the_operation_it_runs`.
+`connecting_reads_nothing_and_an_invocation_resolves_only_its_command`,
+`an_invocation_compiles_only_the_input_schema_of_the_operation_it_runs` and
+`describe_is_an_ordinary_command_while_the_service_does_not_serve_clapham_describe`.
 
 ## C11: Remote bindings fence definitions and effects
 

@@ -12,7 +12,10 @@ verified authority supplied by its host.
 Commands split complete operation names at dots. `with_root` also places one namespace's
 commands at the top level, so a program named after its namespace need not repeat it; the
 namespace's own command stays, hidden from help and completions. A moved command that has the
-name of another top-level command refuses as `cli_configuration`. Flags derive from the input schema;
+name of another top-level command refuses as `cli_configuration`. `Cli::selected` builds the
+in-process command line from a selection. The top-level `describe` command runs
+`clapham.describe` while the selection includes it or the service serves it; otherwise
+`describe` is an ordinary command. Flags derive from the input schema;
 positionals, descriptions and titles supply presentation. Scalar binding retains JSON types.
 Object/array inputs accept JSON values. Whole-object JSON and individual properties conflict.
 Use the generated `--help` for syntax.
