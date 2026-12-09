@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 ### Added
 
 - `McpBackend::local_with`, a local attachment over a connection the caller's `McpConfig`
   configures. Its deadlines run on `McpConfig::clock`.
+
+### Documentation
+
+[API reference for 0.11.0](https://thirtytwobits.github.io/clapham/v0.11.0/) covers all five library
+crates with all features enabled.
 
 ## 0.10.1
 
