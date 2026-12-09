@@ -403,7 +403,7 @@ impl McpBackend {
     }
 }
 
-fn operator() -> McpConfig {
+pub(crate) fn operator() -> McpConfig {
     McpConfig::operator("daemon", "operator")
 }
 

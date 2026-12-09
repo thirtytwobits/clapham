@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `McpBackend::local_with`, a local attachment over a connection the caller's `McpConfig`
+  configures. Its deadlines run on `McpConfig::clock`.
+
 ## 0.10.1
 
 ### Fixed

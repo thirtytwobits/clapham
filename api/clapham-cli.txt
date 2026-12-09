@@ -307,6 +307,7 @@ pub fn clapham_cli::McpBackend::new(clapham_mcp_client::connection::McpConnectio
 pub async fn clapham_cli::McpBackend::stdio<R, W>(R, W) -> core::result::Result<Self, clapham::refusal::Refusal> where R: tokio::io::async_read::AsyncRead + core::marker::Unpin + core::marker::Send + 'static, W: tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 impl clapham_cli::McpBackend
 pub async fn clapham_cli::McpBackend::local(impl core::convert::AsRef<std::path::Path>, &str) -> core::result::Result<Self, clapham::refusal::Refusal>
+pub async fn clapham_cli::McpBackend::local_with(impl core::convert::AsRef<std::path::Path>, &str, clapham_mcp_client::connection::McpConfig) -> core::result::Result<Self, clapham::refusal::Refusal>
 impl clapham_cli::Backend for clapham_cli::McpBackend
 pub fn clapham_cli::McpBackend::call(&self, clapham_cli::Invocation, clapham::call::RecordSink, clapham::call::Cancellation) -> clapham_cli::BackendFuture<'_, clapham::call::Outcome>
 pub fn clapham_cli::McpBackend::catalogue(&self) -> clapham_cli::BackendFuture<'_, alloc::vec::Vec<clapham::operation::Operation>>

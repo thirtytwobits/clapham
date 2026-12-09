@@ -12,12 +12,14 @@ use clapham::{
     Exposure, OAuthContext, Operation, Outcome, RecordSink,
 };
 use clapham_cli::{Backend, Invocation, McpBackend};
+use clapham_mcp_client::{Clock, McpConfig, Sleep};
 use clapham_mcp_server::{Attachment, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, Server};
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
     sync::{Notify, oneshot},
+    time::Instant,
 };
 
 const ISSUER: &str = "https://identity.example.com";
@@ -277,6 +279,73 @@ async fn a_greeting_that_misses_its_deadline_is_closed() {
     assert!(closed(stream).await);
     assert!(asked.names().is_empty());
     host.stop().await;
+}
+
+/// A clock that records the timers it is asked for and completes them when the test expires
+/// it.
+struct Scripted {
+    now: Instant,
+    timers: Mutex<Vec<Duration>>,
+    expired: Cancellation,
+}
+
+impl Clock for Scripted {
+    fn now(&self) -> Instant {
+        self.now
+    }
+    fn sleep_until(&self, deadline: Instant) -> Sleep {
+        self.timers.lock().unwrap().push(deadline - self.now);
+        let expired = self.expired.clone();
+        Box::pin(async move { expired.cancelled().await })
+    }
+}
+
+#[tokio::test]
+async fn a_configured_attachment_runs_its_deadlines_on_the_clock_of_its_configuration() {
+    // A host that accepts the greeting and answers no MCP request.
+    let silent = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let file = endpoint("clock");
+    std::fs::write(
+        &file,
+        json!({"version":1,"port":port,"token":"token"}).to_string(),
+    )
+    .unwrap();
+    let clock = Arc::new(Scripted {
+        now: Instant::now(),
+        timers: Mutex::default(),
+        expired: Cancellation::new(),
+    });
+    let mut config = McpConfig::operator("daemon", "operator");
+    config.operation_timeout = Duration::from_secs(7);
+    config.clock = clock.clone();
+    let attaching = tokio::spawn({
+        let file = file.clone();
+        async move { McpBackend::local_with(&file, "assistant", config).await }
+    });
+
+    let (stream, _) = silent.accept().await.unwrap();
+    let mut stream = BufReader::new(stream);
+    let mut line = String::new();
+    stream.read_line(&mut line).await.unwrap();
+    assert_eq!(line, format!("{LOCAL_PROTOCOL} token assistant\n"));
+    let accepted = format!("{LOCAL_PROTOCOL} OK\n");
+    stream
+        .get_mut()
+        .write_all(accepted.as_bytes())
+        .await
+        .unwrap();
+    // The attachment's first MCP request, which the host leaves unanswered.
+    line.clear();
+    stream.read_line(&mut line).await.unwrap();
+    assert_eq!(*clock.timers.lock().unwrap(), [Duration::from_secs(7)]);
+
+    clock.expired.cancel();
+    let refusal = attaching.await.unwrap().unwrap_err();
+    assert_eq!(refusal.code.as_str(), "mcp_timeout");
+    std::fs::remove_file(&file).unwrap();
 }
 
 /// A grantor that holds each grant until the test releases it.
