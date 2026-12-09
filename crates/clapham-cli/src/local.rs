@@ -2,7 +2,8 @@
 
 use std::{net::Ipv4Addr, path::Path};
 
-use clapham::{Category, Refusal};
+use clapham::{Category, Evidence, Refusal};
+use clapham_mcp_client::{McpConfig, McpConnection};
 use serde::Deserialize;
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
@@ -105,8 +106,21 @@ impl McpBackend {
     /// connections, refuses as `local_unavailable`; a host that closes the attachment
     /// refuses as `mcp_unauthenticated`. An invalid name refuses as `cli_configuration`.
     pub async fn local(file: impl AsRef<Path>, name: &str) -> Result<Self, Refusal> {
+        Self::local_with(file, name, crate::backend::operator()).await
+    }
+
+    /// Attach as [`McpBackend::local`] does, over a connection `config` configures. The
+    /// connection's deadlines run on `config.clock`.
+    pub async fn local_with(
+        file: impl AsRef<Path>,
+        name: &str,
+        config: McpConfig,
+    ) -> Result<Self, Refusal> {
         let attached = attach(file.as_ref(), name).await?;
-        Self::stdio(attached.read, attached.write).await
+        McpConnection::stdio(attached.read, attached.write, Default::default(), config)
+            .await
+            .map(Self::new)
+            .map_err(|error| error.refusal(Evidence::NotDispatched))
     }
 }
 

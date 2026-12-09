@@ -125,8 +125,10 @@ host that is already running is not the client's subprocess, so it serves a loca
 
 `McpBackend::local` refuses as `local_unavailable` when the endpoint is missing or malformed or
 the host does not accept connections, and as `mcp_unauthenticated` when the host closes the
-attachment. `bridge` copies standard input to the attachment and the attachment to standard
-output; end of input half-closes the attachment, and the bridge returns when the host closes it.
+attachment. `McpBackend::local_with` attaches over a connection its `McpConfig` configures, whose
+deadlines run on `McpConfig::clock`. `bridge` copies standard input to the attachment and the
+attachment to standard output; end of input half-closes the attachment, and the bridge returns
+when the host closes it.
 
 ## Remote connections
 
