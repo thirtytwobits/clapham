@@ -37,6 +37,9 @@ HTTP introspection is bounded to 64 KiB and uses the OAuth library and validates
 expiry and not-before. A stdio host binds verified authority to its private connection. A
 local attachment is served under the authority the host's grantor builds, only after the
 connection presents the endpoint file's token in a well-formed greeting before its deadline.
+The grantor hears once of each granted connection's close, with the grant it was served under,
+before the listener's `serve` returns. The listener closes its side of a connection after the
+grantor has heard it, and a CLI's close of its local attachment resolves after that.
 Request arguments and metadata cannot replace authority. Scope elevation is controlled by
 the authorisation server.
 
@@ -53,6 +56,10 @@ Evidence: [core permission tests](../crates/clapham/tests/configuration.rs),
 `a_local_attachment_is_served_under_the_grant_built_from_its_name`,
 `a_wrong_token_or_malformed_greeting_closes_before_the_grantor_runs`,
 `a_refused_grant_closes_the_attachment_as_unauthenticated`,
+`the_grantor_hears_an_attachment_detach_under_the_grant_it_was_served`,
+`shutdown_reports_each_attachment_it_closes_before_serve_returns`,
+`an_attachment_the_grantor_refused_is_not_reported_detached`,
+`a_remote_cli_closes_once_the_grantor_has_heard_its_attachment_detach`,
 `a_greeting_that_misses_its_deadline_is_closed`,
 `connections_beyond_the_pending_bound_are_closed_on_accept`,
 `the_endpoint_file_is_readable_by_its_owner_alone` and
@@ -302,15 +309,18 @@ Connection, discovery, invocation and finite HTTP request deadlines run on `McpC
 A server's HTTP refusal before dispatch is `mcp_forbidden` for missing scopes or `mcp_busy`
 for a full queue, with not-dispatched evidence, for a binding; its structured refusal reaches
 a direct call unchanged, as does a tool result the server marks as a refusal. An abandoned
-catalogue read closes its connection.
+catalogue read closes its connection. Closing a stream connection that has not failed closes its
+output and resolves once the server has closed its own, or at the connection's operation deadline.
 
 Evidence: [client tests](../crates/clapham-mcp-client/tests/contracts.rs),
 `effects_describe_behaviour_without_granting_or_removing_oauth_scopes`,
 `notifications_and_refresh_guard_pinned_definitions`,
 `binding_and_selection_revisions_fence_metadata_and_credentials`,
 `applied_effect_with_lost_reply_is_uncertain_and_never_replayed`,
-`discovery_bounds_and_failed_refresh_invalidate_existing_bindings` and
-`the_host_clock_drives_connection_discovery_and_call_deadlines`;
+`discovery_bounds_and_failed_refresh_invalidate_existing_bindings`,
+`the_host_clock_drives_connection_discovery_and_call_deadlines`,
+`closing_a_stream_connection_resolves_once_the_server_closes_its_output` and
+`closing_a_stream_connection_resolves_at_its_deadline_on_the_host_clock`;
 [client records tests](../crates/clapham-mcp-client/tests/records.rs),
 `a_direct_call_streams_records_without_spending_the_notification_budget`,
 `records_sent_ahead_of_their_acknowledgement_spend_the_notification_budget` and
