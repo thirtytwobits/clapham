@@ -178,7 +178,7 @@ async fn scope_provenance_and_results_follow_host_contracts() {
         Evidence::NotDispatched
     );
     assert_eq!(server.calls.load(Ordering::SeqCst), 1);
-    connection.close();
+    connection.close().await;
     shutdown.cancelled().await;
 }
 #[tokio::test(start_paused = true)]
@@ -263,7 +263,7 @@ async fn applied_effect_with_lost_reply_is_uncertain_and_never_replayed() {
     assert!(error.retryable);
     assert_eq!(error.evidence, Evidence::Uncertain);
     wait_count(&server.cancelled, 1).await;
-    connection.close();
+    connection.close().await;
     let (reconnected, _tx2, _) = connect(server.clone(), config()).await;
     reconnected.discover().await.unwrap();
     assert_eq!(server.calls.load(Ordering::SeqCst), 1);
@@ -735,7 +735,7 @@ async fn tool_result_extensions_do_not_turn_a_call_into_a_catalogue() {
 async fn binding_a_closed_connection_is_refused_immediately() {
     let (connection, _tx, _) = connect(server(), config()).await;
     let catalogue = connection.discover().await.unwrap();
-    connection.close();
+    connection.close().await;
     assert!(matches!(
         catalogue.bind(vec![McpSelection::new("write")]),
         Err(McpError::Transport)
@@ -878,4 +878,86 @@ async fn the_host_clock_drives_connection_discovery_and_call_deadlines() {
     assert!((&mut discovering).now_or_never().is_none());
     clock.advance(Duration::from_secs(1));
     assert_eq!(discovering.await.err(), Some(McpError::Timeout));
+}
+
+/// A server that answers a connection's opening request, reads until the connection's output
+/// ends, reports that end and then keeps its own output open until `release` resolves.
+fn holding_server(
+    release: impl std::future::Future<Output = ()> + Send + 'static,
+) -> (
+    tokio::io::DuplexStream,
+    tokio::sync::oneshot::Receiver<()>,
+    tokio::task::JoinHandle<()>,
+) {
+    let (client, remote) = tokio::io::duplex(8192);
+    let (ended, heard) = tokio::sync::oneshot::channel();
+    let serving = tokio::spawn(async move {
+        let (reader, mut writer) = tokio::io::split(remote);
+        let mut lines = BufReader::new(reader).lines();
+        let request: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        let reply = json!({"jsonrpc":"2.0","id":request["id"],"result":discover_result()});
+        writer
+            .write_all(format!("{reply}\n").as_bytes())
+            .await
+            .unwrap();
+        while lines.next_line().await.unwrap().is_some() {}
+        ended.send(()).unwrap();
+        release.await;
+        writer.shutdown().await.unwrap();
+    });
+    (client, heard, serving)
+}
+
+/// Closing a stream connection closes its output and resolves once the server has closed its
+/// own. The server keeps its output open after the connection's output ends until the test
+/// releases it. The host's clock never advances, so no deadline ends the close.
+#[tokio::test]
+async fn closing_a_stream_connection_resolves_once_the_server_closes_its_output() {
+    use futures_util::FutureExt;
+    let mut config = config();
+    config.clock = Arc::new(clock::ManualClock::new());
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (client, ended, serving) = holding_server(async move { released.await.unwrap() });
+    let (read, write) = tokio::io::split(client);
+    let connection = McpConnection::stdio(read, write, CancellationToken::new(), config)
+        .await
+        .unwrap();
+    let closing = connection.close();
+    tokio::pin!(closing);
+    tokio::select! {
+        () = &mut closing => panic!("a close resolved before the connection's output ended"),
+        ended = ended => ended.unwrap(),
+    }
+    assert!((&mut closing).now_or_never().is_none());
+    release.send(()).unwrap();
+    closing.await;
+    serving.await.unwrap();
+}
+
+/// A close whose server keeps its output open resolves once the connection's operation
+/// timeout has passed on the host's clock. The test advances the clock to the hour-long
+/// deadline after the server has seen the connection's output end.
+#[tokio::test]
+async fn closing_a_stream_connection_resolves_at_its_deadline_on_the_host_clock() {
+    use futures_util::FutureExt;
+    let clock = clock::ManualClock::new();
+    let mut config = config();
+    config.operation_timeout = Duration::from_secs(3600);
+    config.clock = Arc::new(clock.clone());
+    let (client, ended, _serving) = holding_server(std::future::pending());
+    let (read, write) = tokio::io::split(client);
+    let connection = McpConnection::stdio(read, write, CancellationToken::new(), config)
+        .await
+        .unwrap();
+    let closing = connection.close();
+    tokio::pin!(closing);
+    tokio::select! {
+        () = &mut closing => panic!("a close resolved before the connection's output ended"),
+        ended = ended => ended.unwrap(),
+    }
+    clock.advance(Duration::from_secs(3599));
+    assert!((&mut closing).now_or_never().is_none());
+    clock.advance(Duration::from_secs(1));
+    closing.await;
 }

@@ -8,14 +8,14 @@ use crate::{
 use rmcp::{
     ClientHandler, RoleClient,
     model::*,
-    service::{NotificationContext, RequestContext, RunningService, ServiceError},
+    service::{NotificationContext, Peer, RequestContext, RunningService, ServiceError},
 };
 #[cfg(any(feature = "stdio", feature = "http"))]
 use rmcp::{service::ClientLifecycleMode, transport::Transport};
 #[cfg(any(feature = "stdio", feature = "http"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
-    sync::{Arc, Mutex, atomic::AtomicU64},
+    sync::{Arc, Mutex, PoisonError, atomic::AtomicU64},
     time::Duration,
 };
 use tokio::sync::Semaphore;
@@ -329,7 +329,8 @@ impl ClientHandler for Handler {
 }
 
 pub(crate) struct Inner {
-    pub service: RunningService<RoleClient, Handler>,
+    pub peer: Peer<RoleClient>,
+    service: Mutex<Option<RunningService<RoleClient, Handler>>>,
     pub config: McpConfig,
     pub state: Arc<State>,
     pub active: Semaphore,
@@ -393,16 +394,30 @@ impl McpConnection {
             active: Semaphore::new(config.bounds.in_flight),
             admitted: Semaphore::new(config.bounds.in_flight + config.bounds.waiting),
             config,
-            service,
+            peer: service.peer().clone(),
+            service: Mutex::new(Some(service)),
             state,
             discovery: tokio::sync::Mutex::new(()),
             published: Mutex::new(None),
             revision: AtomicU64::new(0),
         })))
     }
-    /// Stop transport work. Process termination remains the host's responsibility.
-    pub fn close(&self) {
+    /// Stop transport work and resolve once the transport has closed. A stream transport closes
+    /// its output and has closed when the server closes its own, or when the connection's
+    /// operation timeout has passed on [`McpConfig::clock`]. Process termination remains the
+    /// host's responsibility.
+    pub async fn close(&self) {
         self.0.state.stop.cancel();
+        let service = self
+            .0
+            .service
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(mut service) = service {
+            // A service task that panicked has closed its transport.
+            let _ = service.close().await;
+        }
     }
     /// The stable host identity used as the contribution namespace.
     pub fn server_id(&self) -> &str {
@@ -418,7 +433,14 @@ impl McpConnection {
     }
     pub(crate) fn check(&self) -> Result<(), McpError> {
         self.0.state.check()?;
-        if self.0.service.is_closed() {
+        let closed = self
+            .0
+            .service
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_none_or(RunningService::is_closed);
+        if closed {
             return Err(McpError::Transport);
         }
         Ok(())

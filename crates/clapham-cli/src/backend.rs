@@ -39,6 +39,10 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
         records: RecordSink,
         cancel: Cancellation,
     ) -> BackendFuture<'_, clapham::Outcome>;
+    /// Close the connection, resolving once it has closed. The default resolves at once.
+    fn close(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 impl Cli {
@@ -111,6 +115,11 @@ impl RemoteCli {
         let mut cli = self;
         cli.deadline = settings::Deadline::from_fn(wait);
         cli
+    }
+
+    /// Close the service connection, resolving once it has closed.
+    pub async fn close(self) {
+        self.backend.close().await;
     }
 
     /// Every command, read from the whole catalogue, for help, inspection or completions.
@@ -465,5 +474,9 @@ impl Backend for McpBackend {
                 outcome = call => outcome,
             }
         })
+    }
+    /// Close the connection as [`McpConnection::close`] does.
+    fn close(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.connection.close())
     }
 }

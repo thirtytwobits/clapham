@@ -132,7 +132,7 @@ async fn json_and_sse_discovery_and_invocation_preserve_results() {
         let result = binding.executor().call(call()).await.unwrap();
         assert_eq!(result.result.as_ref(), Some(&Value::Null));
         assert_eq!(server.calls.load(Ordering::SeqCst), 1);
-        connection.close();
+        connection.close().await;
         task.abort();
     }
 }
@@ -150,7 +150,7 @@ async fn lost_response_limits_and_session_expiry_never_replay_posts() {
         let error = if mode == 1 {
             let task = tokio::spawn(async move { executor.call(call()).await });
             server.calls.wait(1).await;
-            connection.close();
+            connection.close().await;
             task.await.unwrap().unwrap_err()
         } else {
             executor.call(call()).await.unwrap_err()
@@ -160,7 +160,7 @@ async fn lost_response_limits_and_session_expiry_never_replay_posts() {
         if mode == 2 || mode == 3 {
             assert!(error.message.contains("limit"), "{}", error.message);
         }
-        connection.close();
+        connection.close().await;
         task.abort();
     }
 }

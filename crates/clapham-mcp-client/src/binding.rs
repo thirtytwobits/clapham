@@ -95,8 +95,7 @@ impl McpCatalogue {
                 // Avoid the SDK's TTL cache and stale-on-error fallback during refresh.
                 let response = connection
                     .0
-                    .service
-                    .peer()
+                    .peer
                     .send_request(request)
                     .await
                     .map_err(McpError::from_service)?;

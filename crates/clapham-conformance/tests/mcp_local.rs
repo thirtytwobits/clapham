@@ -474,6 +474,61 @@ async fn an_attachment_the_grantor_refused_is_not_reported_detached() {
     assert!(heard.try_recv().is_err());
 }
 
+/// A grantor that grants every attachment and holds each detach it hears until the test
+/// releases it.
+struct HeldDetach {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl Grantor for HeldDetach {
+    fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a> {
+        Box::pin(std::future::ready(Some(agent(attachment))))
+    }
+    fn detached<'a>(
+        &'a self,
+        _attachment: &'a Attachment,
+        _authority: &'a OAuthContext,
+    ) -> DetachedFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release.notified().await;
+        })
+    }
+}
+
+/// A remote CLI over a local attachment closes once the host's grantor has heard the
+/// attachment detach. The grantor holds the detach until the test releases it.
+#[tokio::test]
+async fn a_remote_cli_closes_once_the_grantor_has_heard_its_attachment_detach() {
+    use futures_util::FutureExt;
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let listener = LocalListener::bind(endpoint("detach-close")).await.unwrap();
+    let host = host(
+        listener,
+        HeldDetach {
+            entered: entered.clone(),
+            release: release.clone(),
+        },
+    );
+    let backend = McpBackend::local(&host.file, "assistant").await.unwrap();
+    assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
+    let cli = clapham_cli::Cli::connect("lists", backend, Bounds::default())
+        .await
+        .unwrap();
+    let closing = cli.close();
+    tokio::pin!(closing);
+    tokio::select! {
+        () = &mut closing => panic!("the CLI closed before its attachment detached"),
+        () = entered.notified() => {}
+    }
+    assert!((&mut closing).now_or_never().is_none());
+    release.notify_one();
+    closing.await;
+    host.stop().await;
+}
+
 #[tokio::test]
 async fn the_bridge_carries_mcp_between_standard_streams_and_the_host() {
     let asked = Asked::default();

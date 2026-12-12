@@ -7,15 +7,16 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     pin::Pin,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
+    task::{Context, Poll},
     time::Duration,
 };
 
 use clapham::{Cancellation, OAuthContext};
 use serde::{Deserialize, Serialize};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::{TcpListener, TcpStream},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream, tcp::OwnedWriteHalf},
     sync::Semaphore,
     task::JoinSet,
 };
@@ -73,9 +74,10 @@ pub trait Grantor: Send + Sync + 'static {
     /// The authority for `attachment`, or `None` to refuse it.
     fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a>;
 
-    /// Called once for each granted connection after it has closed, whether its client or the
-    /// listener's shutdown closed it, with the attachment and the authority `grant` returned
-    /// for it. The default does nothing.
+    /// Called once for each granted connection after its client has closed its side or the
+    /// listener's shutdown has ended it, with the attachment and the authority `grant` returned
+    /// for it. The listener closes its own side of the connection once the call has completed.
+    /// The default does nothing.
     fn detached<'a>(
         &'a self,
         attachment: &'a Attachment,
@@ -233,8 +235,13 @@ impl LocalListener {
                         let Some((attachment, read, write, auth)) = admitted else {
                             return;
                         };
-                        serve_until(server.bound_to(auth.clone()), read, write, &closing).await;
+                        // The listener holds the write half until the grantor has heard the
+                        // attachment detach, so the client sees the connection close after.
+                        let write = Arc::new(Mutex::new(write));
+                        let shared = Shared(Arc::clone(&write));
+                        serve_until(server.bound_to(auth.clone()), read, shared, &closing).await;
                         grantor.detached(&attachment, &auth).await;
+                        drop(write);
                     });
                 }
             }
@@ -259,10 +266,41 @@ impl Drop for LocalListener {
 
 /// Serve MCP on a granted connection until its client closes it or `closing` fires, and
 /// return once the connection has closed.
+/// The write half of a granted connection, as the server writes to it. The listener holds the
+/// half too, and closes the connection when it lets the half go: a shutdown through this handle
+/// flushes and leaves the connection open.
+struct Shared(Arc<Mutex<OwnedWriteHalf>>);
+
+impl Shared {
+    fn poll<T>(
+        &self,
+        poll: impl FnOnce(Pin<&mut OwnedWriteHalf>) -> Poll<io::Result<T>>,
+    ) -> Poll<io::Result<T>> {
+        let mut half = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        poll(Pin::new(&mut *half))
+    }
+}
+
+impl AsyncWrite for Shared {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        self.poll(|half| half.poll_write(cx, bytes))
+    }
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.poll(|half| half.poll_flush(cx))
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.poll(|half| half.poll_flush(cx))
+    }
+}
+
 async fn serve_until(
     server: Server,
     read: BufReader<tokio::net::tcp::OwnedReadHalf>,
-    write: tokio::net::tcp::OwnedWriteHalf,
+    write: Shared,
     closing: &Cancellation,
 ) {
     let Ok(running) = server.serve_io(read, write).await else {
