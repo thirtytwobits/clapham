@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `Grantor::detached`, which a local listener awaits once each granted connection has closed, with
+  the connection's attachment and grant. `LocalListener::serve` returns once every call has
+  completed.
+
 ## 0.11.0
 
 ### Added

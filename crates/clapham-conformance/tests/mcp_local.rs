@@ -13,12 +13,14 @@ use clapham::{
 };
 use clapham_cli::{Backend, Invocation, McpBackend};
 use clapham_mcp_client::{Clock, McpConfig, Sleep};
-use clapham_mcp_server::{Attachment, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, Server};
+use clapham_mcp_server::{
+    Attachment, DetachedFuture, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, Server,
+};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
-    sync::{Notify, oneshot},
+    sync::{Notify, mpsc, oneshot},
     time::Instant,
 };
 
@@ -389,6 +391,87 @@ async fn connections_beyond_the_pending_bound_are_closed_on_accept() {
     let backend = waiting.await.unwrap().unwrap();
     assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
     host.stop().await;
+}
+
+/// A grantor that refuses one name, grants every other, and sends the name and the granted
+/// subject of each attachment it hears detach.
+struct Detaching {
+    refused: &'static str,
+    detached: mpsc::UnboundedSender<(String, String)>,
+}
+
+impl Detaching {
+    fn new(refused: &'static str) -> (Self, mpsc::UnboundedReceiver<(String, String)>) {
+        let (detached, heard) = mpsc::unbounded_channel();
+        (Self { refused, detached }, heard)
+    }
+}
+
+impl Grantor for Detaching {
+    fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a> {
+        let granted = (attachment.name() != self.refused).then(|| agent(attachment));
+        Box::pin(std::future::ready(granted))
+    }
+    fn detached<'a>(
+        &'a self,
+        attachment: &'a Attachment,
+        authority: &'a OAuthContext,
+    ) -> DetachedFuture<'a> {
+        let heard = (attachment.name().to_owned(), authority.subject().to_owned());
+        self.detached.send(heard).unwrap();
+        Box::pin(std::future::ready(()))
+    }
+}
+
+#[tokio::test]
+async fn the_grantor_hears_an_attachment_detach_under_the_grant_it_was_served() {
+    let (grantor, mut heard) = Detaching::new("");
+    let listener = LocalListener::bind(endpoint("detach")).await.unwrap();
+    let host = host(listener, grantor);
+    let backend = McpBackend::local(&host.file, "assistant").await.unwrap();
+    assert_eq!(subject(&backend).await.unwrap(), json!("agent:assistant"));
+    drop(backend);
+    let detached = heard.recv().await.unwrap();
+    assert_eq!(detached, ("assistant".into(), "agent:assistant".into()));
+    host.stop().await;
+    assert!(heard.try_recv().is_err(), "an attachment detached twice");
+}
+
+#[tokio::test]
+async fn shutdown_reports_each_attachment_it_closes_before_serve_returns() {
+    let (grantor, mut heard) = Detaching::new("");
+    let listener = LocalListener::bind(endpoint("detach-shutdown"))
+        .await
+        .unwrap();
+    let host = host(listener, grantor);
+    let first = McpBackend::local(&host.file, "assistant").await.unwrap();
+    let second = McpBackend::local(&host.file, "operator.cli").await.unwrap();
+    assert_eq!(subject(&first).await.unwrap(), json!("agent:assistant"));
+    assert_eq!(subject(&second).await.unwrap(), json!("agent:operator.cli"));
+    host.stop().await;
+    let mut detached = vec![heard.try_recv().unwrap(), heard.try_recv().unwrap()];
+    detached.sort();
+    assert_eq!(
+        detached,
+        [
+            ("assistant".into(), "agent:assistant".into()),
+            ("operator.cli".into(), "agent:operator.cli".into()),
+        ]
+    );
+    assert!(heard.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn an_attachment_the_grantor_refused_is_not_reported_detached() {
+    let (grantor, mut heard) = Detaching::new("intruder");
+    let listener = LocalListener::bind(endpoint("detach-refused"))
+        .await
+        .unwrap();
+    let host = host(listener, grantor);
+    let refusal = McpBackend::local(&host.file, "intruder").await.unwrap_err();
+    assert_eq!(refusal.code.as_str(), "mcp_unauthenticated");
+    host.stop().await;
+    assert!(heard.try_recv().is_err());
 }
 
 #[tokio::test]

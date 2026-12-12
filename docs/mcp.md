@@ -119,6 +119,9 @@ host that is already running is not the client's subprocess, so it serves a loca
   returning `None`, which closes the connection. A granted connection receives
   `CLAPHAM-LOCAL/1 OK` and a newline, then carries MCP as `Server::serve_io` does, under a clone
   of the host's `Server` bound to the grant.
+- Once a granted connection has closed, by its client or by the listener's shutdown, the listener
+  awaits `Grantor::detached` with the connection's `Attachment` and grant. `LocalListener::serve`
+  returns once every such call has completed.
 - Connections awaiting a greeting or grant are bounded, 16 by default; one beyond the bound is
   closed on accept. The greeting deadline is five seconds by default and runs on Tokio's timer
   or a host's deadline future.

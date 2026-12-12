@@ -37,6 +37,8 @@ HTTP introspection is bounded to 64 KiB and uses the OAuth library and validates
 expiry and not-before. A stdio host binds verified authority to its private connection. A
 local attachment is served under the authority the host's grantor builds, only after the
 connection presents the endpoint file's token in a well-formed greeting before its deadline.
+The grantor hears once of each granted connection's close, with the grant it was served under,
+before the listener's `serve` returns.
 Request arguments and metadata cannot replace authority. Scope elevation is controlled by
 the authorisation server.
 
@@ -53,6 +55,9 @@ Evidence: [core permission tests](../crates/clapham/tests/configuration.rs),
 `a_local_attachment_is_served_under_the_grant_built_from_its_name`,
 `a_wrong_token_or_malformed_greeting_closes_before_the_grantor_runs`,
 `a_refused_grant_closes_the_attachment_as_unauthenticated`,
+`the_grantor_hears_an_attachment_detach_under_the_grant_it_was_served`,
+`shutdown_reports_each_attachment_it_closes_before_serve_returns`,
+`an_attachment_the_grantor_refused_is_not_reported_detached`,
 `a_greeting_that_misses_its_deadline_is_closed`,
 `connections_beyond_the_pending_bound_are_closed_on_accept`,
 `the_endpoint_file_is_readable_by_its_owner_alone` and

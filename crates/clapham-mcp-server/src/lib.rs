@@ -21,7 +21,8 @@ mod rmcp_facts;
 mod stdio;
 #[cfg(feature = "local")]
 pub use local::{
-    Attachment, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener, valid_attachment_name,
+    Attachment, DetachedFuture, GrantFuture, Grantor, LOCAL_PROTOCOL, LocalListener,
+    valid_attachment_name,
 };
 
 use std::{borrow::Cow, ops::Bound, sync::Arc};

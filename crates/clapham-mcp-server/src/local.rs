@@ -61,13 +61,29 @@ pub fn valid_attachment_name(name: &str) -> bool {
 /// The authority a host grants an attachment, or `None` to close the connection.
 pub type GrantFuture<'a> = Pin<Box<dyn Future<Output = Option<OAuthContext>> + Send + 'a>>;
 
-/// Builds the verified authority each accepted local connection is served under.
+/// The host's handling of a granted connection that has ended.
+pub type DetachedFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+
+/// Builds the verified authority each accepted local connection is served under, and hears
+/// when each granted connection ends.
 ///
 /// The grant may wait, for example on a confirmation in the host's window; the
 /// connection holds a pending slot until it resolves.
 pub trait Grantor: Send + Sync + 'static {
     /// The authority for `attachment`, or `None` to refuse it.
     fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a>;
+
+    /// Called once for each granted connection after it has closed, whether its client or the
+    /// listener's shutdown closed it, with the attachment and the authority `grant` returned
+    /// for it. The default does nothing.
+    fn detached<'a>(
+        &'a self,
+        attachment: &'a Attachment,
+        authority: &'a OAuthContext,
+    ) -> DetachedFuture<'a> {
+        let _ = (attachment, authority);
+        Box::pin(std::future::ready(()))
+    }
 }
 
 impl<F> Grantor for F
@@ -175,7 +191,8 @@ impl LocalListener {
     /// Accept connections until `shutdown` fires, then close every connection and remove
     /// the endpoint file. Each granted connection is served by a clone of `server` bound to
     /// the grantor's authority in place of its own; clones share the server's execution
-    /// permits.
+    /// permits. Returns once [`Grantor::detached`] has completed for every granted
+    /// connection.
     pub async fn serve(
         self,
         server: Server,
@@ -185,6 +202,8 @@ impl LocalListener {
         let grantor: Arc<dyn Grantor> = Arc::new(grantor);
         let pending = Arc::new(Semaphore::new(self.pending));
         let mut connections = JoinSet::new();
+        // Fired once the listener stops accepting, by `shutdown` or by a failed accept.
+        let closing = Cancellation::new();
         let result = loop {
             tokio::select! {
                 biased;
@@ -203,20 +222,25 @@ impl LocalListener {
                     let token = self.token.clone();
                     let grantor = grantor.clone();
                     let server = server.clone();
+                    let closing = closing.clone();
                     connections.spawn(async move {
-                        let Some((read, write, auth)) =
-                            admit(stream, &token, wait, grantor.as_ref(), permit).await
-                        else {
+                        let admitting = admit(stream, &token, wait, grantor.as_ref(), permit);
+                        let admitted = tokio::select! {
+                            biased;
+                            () = closing.cancelled() => return,
+                            admitted = admitting => admitted,
+                        };
+                        let Some((attachment, read, write, auth)) = admitted else {
                             return;
                         };
-                        if let Ok(running) = server.bound_to(auth).serve_io(read, write).await {
-                            let _ = running.waiting().await;
-                        }
+                        serve_until(server.bound_to(auth.clone()), read, write, &closing).await;
+                        grantor.detached(&attachment, &auth).await;
                     });
                 }
             }
         };
-        connections.shutdown().await;
+        closing.cancel();
+        while connections.join_next().await.is_some() {}
         result
     }
 }
@@ -233,7 +257,32 @@ impl Drop for LocalListener {
     }
 }
 
+/// Serve MCP on a granted connection until its client closes it or `closing` fires, and
+/// return once the connection has closed.
+async fn serve_until(
+    server: Server,
+    read: BufReader<tokio::net::tcp::OwnedReadHalf>,
+    write: tokio::net::tcp::OwnedWriteHalf,
+    closing: &Cancellation,
+) {
+    let Ok(running) = server.serve_io(read, write).await else {
+        return;
+    };
+    let stop = running.cancellation_token();
+    let served = running.waiting();
+    tokio::pin!(served);
+    tokio::select! {
+        biased;
+        _ = &mut served => {}
+        () = closing.cancelled() => {
+            stop.cancel();
+            let _ = served.await;
+        }
+    }
+}
+
 type Admitted = (
+    Attachment,
     BufReader<tokio::net::tcp::OwnedReadHalf>,
     tokio::net::tcp::OwnedWriteHalf,
     OAuthContext,
@@ -261,7 +310,7 @@ async fn admit(
         .await
         .ok()?;
     drop(permit);
-    Some((read, write, auth))
+    Some((attachment, read, write, auth))
 }
 
 async fn greeting(
