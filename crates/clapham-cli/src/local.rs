@@ -101,7 +101,7 @@ fn unauthenticated() -> Refusal {
 impl McpBackend {
     /// Attach to a running host through the endpoint file it published, presenting `name`.
     /// The host's grant for the attachment is the connection's authority. Closing the backend
-    /// resolves once the host has closed the attachment.
+    /// waits for the host to close it unless the transport fails or the operation deadline expires.
     ///
     /// A missing, unreadable or malformed endpoint, or a host that does not accept
     /// connections, refuses as `local_unavailable`; a host that closes the attachment

@@ -39,7 +39,8 @@ local attachment is served under the authority the host's grantor builds, only a
 connection presents the endpoint file's token in a well-formed greeting before its deadline.
 The grantor hears once of each granted connection's close, with the grant it was served under,
 before the listener's `serve` returns. The listener closes its side of a connection after the
-grantor has heard it, and a CLI's close of its local attachment resolves after that.
+grantor has heard it. A CLI waits for the host to close the attachment unless the transport
+fails or the operation deadline expires.
 Request arguments and metadata cannot replace authority. Scope elevation is controlled by
 the authorisation server.
 
@@ -52,11 +53,14 @@ Evidence: [core permission tests](../crates/clapham/tests/configuration.rs),
 [HTTP/CLI integration](../crates/clapham-conformance/tests/oauth_operations.rs),
 `verified_grants_scopes_resource_policies_and_cli_records_share_one_runner` and
 `oversized_terminal_outcomes_report_the_size_error_without_rewriting_domain_refusals`;
+[greeting reply test](../crates/clapham-mcp-server/src/local.rs),
+`a_failed_greeting_reply_releases_the_grant_once`;
 [local attachment tests](../crates/clapham-conformance/tests/mcp_local.rs),
 `a_local_attachment_is_served_under_the_grant_built_from_its_name`,
 `a_wrong_token_or_malformed_greeting_closes_before_the_grantor_runs`,
 `a_refused_grant_closes_the_attachment_as_unauthenticated`,
 `the_grantor_hears_an_attachment_detach_under_the_grant_it_was_served`,
+`shutdown_detaches_a_granted_client_that_has_not_started_mcp`,
 `shutdown_reports_each_attachment_it_closes_before_serve_returns`,
 `an_attachment_the_grantor_refused_is_not_reported_detached`,
 `a_remote_cli_closes_once_the_grantor_has_heard_its_attachment_detach`,
@@ -311,6 +315,7 @@ for a full queue, with not-dispatched evidence, for a binding; its structured re
 a direct call unchanged, as does a tool result the server marks as a refusal. An abandoned
 catalogue read closes its connection. Closing a stream connection that has not failed closes its
 output and resolves once the server has closed its own, or at the connection's operation deadline.
+Concurrent callers share that deadline and completion even if the first caller stops waiting.
 
 Evidence: [client tests](../crates/clapham-mcp-client/tests/contracts.rs),
 `effects_describe_behaviour_without_granting_or_removing_oauth_scopes`,

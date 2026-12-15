@@ -5,17 +5,20 @@ use crate::{
     binding::Published,
     records::{RECORD_NOTIFICATION, Routes},
 };
+#[cfg(any(feature = "stdio", feature = "http"))]
+use futures_util::FutureExt;
+use futures_util::future::{BoxFuture, Shared};
 use rmcp::{
     ClientHandler, RoleClient,
     model::*,
-    service::{NotificationContext, Peer, RequestContext, RunningService, ServiceError},
+    service::{NotificationContext, Peer, RequestContext, ServiceError},
 };
 #[cfg(any(feature = "stdio", feature = "http"))]
 use rmcp::{service::ClientLifecycleMode, transport::Transport};
 #[cfg(any(feature = "stdio", feature = "http"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
-    sync::{Arc, Mutex, PoisonError, atomic::AtomicU64},
+    sync::{Arc, Mutex, atomic::AtomicU64},
     time::Duration,
 };
 use tokio::sync::Semaphore;
@@ -216,7 +219,7 @@ pub(crate) struct State {
     incoming: AtomicUsize,
     #[cfg(any(feature = "stdio", feature = "http"))]
     incoming_bytes: AtomicUsize,
-    pub routes: Arc<Routes>,
+    pub routes: Routes,
     pub stop: CancellationToken,
 }
 impl State {
@@ -228,7 +231,7 @@ impl State {
             fault: Mutex::new(None),
             incoming: AtomicUsize::new(0),
             incoming_bytes: AtomicUsize::new(0),
-            routes: Arc::default(),
+            routes: Routes::default(),
             stop: CancellationToken::new(),
         })
     }
@@ -288,11 +291,8 @@ impl State {
     }
 }
 
-pub(crate) struct Handler {
-    routes: Arc<Routes>,
-}
 #[allow(deprecated)]
-impl ClientHandler for Handler {
+impl ClientHandler for Routes {
     async fn list_roots(
         &self,
         _: RequestContext<RoleClient>,
@@ -317,7 +317,7 @@ impl ClientHandler for Handler {
         _: NotificationContext<RoleClient>,
     ) {
         if notification.method == RECORD_NOTIFICATION {
-            self.routes.deliver(notification);
+            self.deliver(notification);
         }
     }
     fn get_info(&self) -> ClientConfig {
@@ -330,7 +330,7 @@ impl ClientHandler for Handler {
 
 pub(crate) struct Inner {
     pub peer: Peer<RoleClient>,
-    service: Mutex<Option<RunningService<RoleClient, Handler>>>,
+    closed: Shared<BoxFuture<'static, ()>>,
     pub config: McpConfig,
     pub state: Arc<State>,
     pub active: Semaphore,
@@ -361,9 +361,7 @@ impl McpConnection {
             config.clock.as_ref(),
             deadline,
             rmcp::service::serve_client_with_lifecycle_and_ct(
-                Handler {
-                    routes: state.routes.clone(),
-                },
+                state.routes.clone(),
                 transport,
                 ClientLifecycleMode::Discover {
                     preferred_versions: vec![ProtocolVersion::V_2026_07_28],
@@ -395,7 +393,12 @@ impl McpConnection {
             admitted: Semaphore::new(config.bounds.in_flight + config.bounds.waiting),
             config,
             peer: service.peer().clone(),
-            service: Mutex::new(Some(service)),
+            // Every caller waits for the same task, even if the first close is dropped.
+            closed: async move {
+                let _ = service.waiting().await;
+            }
+            .boxed()
+            .shared(),
             state,
             discovery: tokio::sync::Mutex::new(()),
             published: Mutex::new(None),
@@ -405,19 +408,10 @@ impl McpConnection {
     /// Stop transport work and resolve once the transport has closed. A stream transport closes
     /// its output and has closed when the server closes its own, or when the connection's
     /// operation timeout has passed on [`McpConfig::clock`]. Process termination remains the
-    /// host's responsibility.
+    /// host's responsibility. Concurrent callers wait for the same close.
     pub async fn close(&self) {
         self.0.state.stop.cancel();
-        let service = self
-            .0
-            .service
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(mut service) = service {
-            // A service task that panicked has closed its transport.
-            let _ = service.close().await;
-        }
+        self.0.closed.clone().await;
     }
     /// The stable host identity used as the contribution namespace.
     pub fn server_id(&self) -> &str {
@@ -433,14 +427,7 @@ impl McpConnection {
     }
     pub(crate) fn check(&self) -> Result<(), McpError> {
         self.0.state.check()?;
-        let closed = self
-            .0
-            .service
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .is_none_or(RunningService::is_closed);
-        if closed {
+        if self.0.peer.is_transport_closed() {
             return Err(McpError::Transport);
         }
         Ok(())

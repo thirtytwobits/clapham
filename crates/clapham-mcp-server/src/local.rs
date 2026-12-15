@@ -74,9 +74,9 @@ pub trait Grantor: Send + Sync + 'static {
     /// The authority for `attachment`, or `None` to refuse it.
     fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a>;
 
-    /// Called once for each granted connection after its client has closed its side or the
-    /// listener's shutdown has ended it, with the attachment and the authority `grant` returned
-    /// for it. The listener closes its own side of the connection once the call has completed.
+    /// Called once when a granted connection ends, including a failed greeting reply or
+    /// listener shutdown. The listener passes the attachment and its grant, then closes
+    /// its side of the connection once the call has completed.
     /// The default does nothing.
     fn detached<'a>(
         &'a self,
@@ -232,16 +232,9 @@ impl LocalListener {
                             () = closing.cancelled() => return,
                             admitted = admitting => admitted,
                         };
-                        let Some((attachment, read, write, auth)) = admitted else {
-                            return;
-                        };
-                        // The listener holds the write half until the grantor has heard the
-                        // attachment detach, so the client sees the connection close after.
-                        let write = Arc::new(Mutex::new(write));
-                        let shared = Shared(Arc::clone(&write));
-                        serve_until(server.bound_to(auth.clone()), read, shared, &closing).await;
-                        grantor.detached(&attachment, &auth).await;
-                        drop(write);
+                        if let Some(granted) = admitted {
+                            serve_granted(server, granted, grantor.as_ref(), &closing).await;
+                        }
                     });
                 }
             }
@@ -264,8 +257,6 @@ impl Drop for LocalListener {
     }
 }
 
-/// Serve MCP on a granted connection until its client closes it or `closing` fires, and
-/// return once the connection has closed.
 /// The write half of a granted connection, as the server writes to it. The listener holds the
 /// half too, and closes the connection when it lets the half go: a shutdown through this handle
 /// flushes and leaves the connection open.
@@ -297,13 +288,40 @@ impl AsyncWrite for Shared {
     }
 }
 
+async fn serve_granted(
+    server: Server,
+    (attachment, read, write, auth): Admitted,
+    grantor: &dyn Grantor,
+    closing: &Cancellation,
+) {
+    // Keep the socket open until the host has released the grant.
+    let write = Arc::new(Mutex::new(write));
+    let shared = Shared(Arc::clone(&write));
+    serve_until(server.bound_to(auth.clone()), read, shared, closing).await;
+    grantor.detached(&attachment, &auth).await;
+    drop(write);
+}
+
 async fn serve_until(
     server: Server,
     read: BufReader<tokio::net::tcp::OwnedReadHalf>,
-    write: Shared,
+    mut write: Shared,
     closing: &Cancellation,
 ) {
-    let Ok(running) = server.serve_io(read, write).await else {
+    // After a grant, every exit leads back to detached, including a failed reply.
+    // Shutdown also covers a client that never sends its first MCP request.
+    let start = async move {
+        write
+            .write_all(format!("{LOCAL_PROTOCOL} OK\n").as_bytes())
+            .await
+            .ok()?;
+        server.serve_io(read, write).await.ok()
+    };
+    let Some(running) = (tokio::select! {
+        biased;
+        () = closing.cancelled() => return,
+        running = start => running,
+    }) else {
         return;
     };
     let stop = running.cancellation_token();
@@ -326,7 +344,7 @@ type Admitted = (
     OAuthContext,
 );
 
-/// Read and check the greeting before the deadline, grant it, then accept it.
+/// Read and check the greeting before the deadline, then ask for the grant.
 async fn admit(
     stream: TcpStream,
     token: &str,
@@ -334,7 +352,7 @@ async fn admit(
     grantor: &dyn Grantor,
     permit: tokio::sync::OwnedSemaphorePermit,
 ) -> Option<Admitted> {
-    let (read, mut write) = stream.into_split();
+    let (read, write) = stream.into_split();
     // The reader keeps any MCP bytes sent after the greeting for the server.
     let mut read = BufReader::new(read);
     let attachment = tokio::select! {
@@ -343,10 +361,6 @@ async fn admit(
         () = wait => return None,
     };
     let auth = grantor.grant(&attachment).await?;
-    write
-        .write_all(format!("{LOCAL_PROTOCOL} OK\n").as_bytes())
-        .await
-        .ok()?;
     drop(permit);
     Some((attachment, read, write, auth))
 }
@@ -421,4 +435,58 @@ fn publish(file: &Path, contents: &[u8]) -> io::Result<()> {
         let _ = std::fs::remove_file(&staged);
     }
     written
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct Grants(AtomicUsize);
+
+    impl Grantor for Grants {
+        fn grant<'a>(&'a self, attachment: &'a Attachment) -> GrantFuture<'a> {
+            Box::pin(std::future::ready(Some(OAuthContext::from_verified(
+                "issuer",
+                "audience",
+                attachment.name(),
+                std::iter::empty::<String>(),
+            ))))
+        }
+
+        fn detached<'a>(
+            &'a self,
+            attachment: &'a Attachment,
+            auth: &'a OAuthContext,
+        ) -> DetachedFuture<'a> {
+            assert_eq!(attachment.name(), auth.subject());
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_greeting_reply_releases_the_grant_once() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let _client = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (socket, _) = listener.accept().await.unwrap();
+        let (read, mut write) = socket.into_split();
+        // Fail the reply deterministically while the client still holds its end open.
+        write.shutdown().await.unwrap();
+        let grants = Grants::default();
+        let attachment = Attachment {
+            name: "reader".into(),
+        };
+        let auth = grants.grant(&attachment).await.unwrap();
+        let set = clapham::Configuration::new("issuer", "audience")
+            .compose(clapham::Bounds::default())
+            .unwrap();
+        let server = Server::new(set, auth.clone()).unwrap();
+        let granted = (attachment, BufReader::new(read), write, auth);
+        serve_granted(server, granted, &grants, &Cancellation::new()).await;
+        assert_eq!(grants.0.load(Ordering::SeqCst), 1);
+    }
 }

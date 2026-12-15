@@ -923,15 +923,20 @@ async fn closing_a_stream_connection_resolves_once_the_server_closes_its_output(
     let connection = McpConnection::stdio(read, write, CancellationToken::new(), config)
         .await
         .unwrap();
-    let closing = connection.close();
-    tokio::pin!(closing);
+    let mut closing = Box::pin(connection.close());
     tokio::select! {
         () = &mut closing => panic!("a close resolved before the connection's output ended"),
         ended = ended => ended.unwrap(),
     }
-    assert!((&mut closing).now_or_never().is_none());
+    assert!(closing.as_mut().now_or_never().is_none());
+    let other = connection.clone();
+    let mut second = Box::pin(other.close());
+    assert!(second.as_mut().now_or_never().is_none());
+    drop(closing);
+    assert!(second.as_mut().now_or_never().is_none());
     release.send(()).unwrap();
-    closing.await;
+    second.await;
+    connection.close().await;
     serving.await.unwrap();
 }
 

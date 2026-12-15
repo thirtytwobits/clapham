@@ -438,6 +438,30 @@ async fn the_grantor_hears_an_attachment_detach_under_the_grant_it_was_served() 
 }
 
 #[tokio::test]
+async fn shutdown_detaches_a_granted_client_that_has_not_started_mcp() {
+    let (grantor, mut heard) = Detaching::new("");
+    let listener = LocalListener::bind(endpoint("detach-before-init"))
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    let host = host(listener, grantor);
+    let mut client = TcpStream::connect(address).await.unwrap();
+    let greeting = format!("{LOCAL_PROTOCOL} {} reader\n", token(&host.file));
+    client.write_all(greeting.as_bytes()).await.unwrap();
+    let mut client = BufReader::new(client);
+    let mut reply = String::new();
+    client.read_line(&mut reply).await.unwrap();
+    assert_eq!(reply, format!("{LOCAL_PROTOCOL} OK\n"));
+    host.stop().await;
+    assert_eq!(
+        heard.recv().await.unwrap(),
+        ("reader".into(), "agent:reader".into())
+    );
+    assert_eq!(heard.recv().await, None);
+    assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn shutdown_reports_each_attachment_it_closes_before_serve_returns() {
     let (grantor, mut heard) = Detaching::new("");
     let listener = LocalListener::bind(endpoint("detach-shutdown"))
