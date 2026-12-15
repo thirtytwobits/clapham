@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 ### Breaking
 
@@ -14,6 +14,11 @@
   side. `LocalListener::serve` waits for every call to finish.
 - `Backend::close` and `RemoteCli::close` wait for the host to close a local attachment unless
   the transport fails or the operation deadline expires.
+
+### Documentation
+
+[API reference for 0.12.0](https://thirtytwobits.github.io/clapham/v0.12.0/) covers all five library
+crates with all features enabled.
 
 ## 0.11.0
 
