@@ -386,9 +386,12 @@ pub fn clapham_mcp_server::OAuthIntrospector::authenticate<'a>(&'a self, &'a cla
 impl<F> clapham_mcp_server::Authenticator for F where F: core::ops::function::Fn(&clapham_mcp_server::Credential) -> core::option::Option<clapham::auth::OAuthContext> + core::marker::Send + core::marker::Sync + 'static
 pub fn F::authenticate<'a>(&'a self, &'a clapham_mcp_server::Credential) -> clapham_mcp_server::AuthenticationFuture<'a>
 pub trait clapham_mcp_server::Grantor: core::marker::Send + core::marker::Sync + 'static
+pub fn clapham_mcp_server::Grantor::detached<'a>(&'a self, &'a clapham_mcp_server::Attachment, &'a clapham::auth::OAuthContext) -> clapham_mcp_server::DetachedFuture<'a>
 pub fn clapham_mcp_server::Grantor::grant<'a>(&'a self, &'a clapham_mcp_server::Attachment) -> clapham_mcp_server::GrantFuture<'a>
 impl<F> clapham_mcp_server::Grantor for F where F: core::ops::function::Fn(&clapham_mcp_server::Attachment) -> core::option::Option<clapham::auth::OAuthContext> + core::marker::Send + core::marker::Sync + 'static
+pub fn F::detached<'a>(&'a self, &'a clapham_mcp_server::Attachment, &'a clapham::auth::OAuthContext) -> clapham_mcp_server::DetachedFuture<'a>
 pub fn F::grant<'a>(&'a self, &'a clapham_mcp_server::Attachment) -> clapham_mcp_server::GrantFuture<'a>
 pub fn clapham_mcp_server::valid_attachment_name(&str) -> bool
 pub type clapham_mcp_server::AuthenticationFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::option::Option<clapham::auth::OAuthContext>> + core::marker::Send + 'a)>>
+pub type clapham_mcp_server::DetachedFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = ()> + core::marker::Send + 'a)>>
 pub type clapham_mcp_server::GrantFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::option::Option<clapham::auth::OAuthContext>> + core::marker::Send + 'a)>>

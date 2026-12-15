@@ -162,7 +162,7 @@ async fn stdio_binding_calls_the_same_lists_contribution() {
     let refusal = call.await.unwrap().unwrap_err();
     assert_eq!(refusal.code, "cancelled");
     assert_eq!(refusal.evidence, Evidence::Uncertain);
-    connection.close();
+    connection.close().await;
     task.await.unwrap();
     assert!(!held.release());
 }
@@ -191,7 +191,7 @@ async fn http_binding_authenticates_and_calls_the_same_lists_contribution() {
         .await
         .unwrap();
     exercise(&connection, &local).await;
-    connection.close();
+    connection.close().await;
     task.abort();
 }
 

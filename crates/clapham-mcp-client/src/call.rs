@@ -87,7 +87,7 @@ impl McpConnection {
             .ok_or_else(|| refused(McpError::Timeout))?
             .map_err(|_| refused(McpError::Transport))?;
         check().map_err(refused)?;
-        let peer = self.0.service.peer().clone();
+        let peer = self.0.peer.clone();
         // Dropping the reply future cancels the call.
         let reply = peer.call_tool_once(params);
         tokio::pin!(reply);

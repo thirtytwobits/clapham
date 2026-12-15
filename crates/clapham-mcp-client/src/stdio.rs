@@ -1,23 +1,29 @@
 //! Copyright (c) Scott A Dixon
 //! Host-supplied byte streams with explicit framing failures.
-use crate::{McpConfig, McpConnection, McpError, connection::State, wire};
+use crate::{Clock, McpConfig, McpConnection, McpError, clock, connection::State, wire};
 use rmcp::{
     RoleClient,
     model::{ClientJsonRpcMessage, ServerJsonRpcMessage},
     transport::Transport,
 };
-use std::sync::Arc;
+use std::{
+    sync::{Arc, PoisonError},
+    time::Duration,
+};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
 struct Stdio<R, W> {
     reader: BufReader<R>,
-    writer: Arc<tokio::sync::Mutex<W>>,
+    /// The output, until the transport closes it.
+    writer: Arc<tokio::sync::Mutex<Option<W>>>,
     state: Arc<State>,
     limit: usize,
     notifications: usize,
     frame: Vec<u8>,
     shutdown: CancellationToken,
+    clock: Arc<dyn Clock>,
+    timeout: Duration,
 }
 impl<R, W> Drop for Stdio<R, W> {
     fn drop(&mut self) {
@@ -45,6 +51,7 @@ where
             let result = async {
                 let bytes = bytes?;
                 let mut writer = writer.lock().await;
+                let writer = writer.as_mut().ok_or(McpError::Transport)?;
                 writer
                     .write_all(&bytes)
                     .await
@@ -95,6 +102,28 @@ where
     }
     async fn close(&mut self) -> Result<(), McpError> {
         self.state.stop.cancel();
+        // A failed connection ends at once. Otherwise the transport closes its output, then reads
+        // until the server closes its own output.
+        let failed = self
+            .state
+            .fault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some();
+        if !failed {
+            let draining = async {
+                // A process's input closes when it is dropped; a stream's when it shuts down.
+                if let Some(mut writer) = self.writer.lock().await.take() {
+                    let _ = writer.shutdown().await;
+                }
+                while matches!(self.reader.fill_buf().await, Ok(data) if !data.is_empty()) {
+                    let count = self.reader.buffer().len();
+                    self.reader.consume(count);
+                }
+            };
+            let deadline = clock::deadline_after(self.clock.as_ref(), self.timeout);
+            let _ = clock::timeout_at(self.clock.as_ref(), deadline, draining).await;
+        }
         self.shutdown.cancel();
         Ok(())
     }
@@ -115,12 +144,14 @@ impl McpConnection {
         let state = State::new();
         let transport = Stdio {
             reader: BufReader::new(reader),
-            writer: Arc::new(tokio::sync::Mutex::new(writer)),
+            writer: Arc::new(tokio::sync::Mutex::new(Some(writer))),
             limit: config.bounds.message_bytes,
             notifications: config.bounds.notifications,
             state: state.clone(),
             frame: Vec::new(),
             shutdown,
+            clock: config.clock.clone(),
+            timeout: config.operation_timeout,
         };
         Self::start(transport, config, state).await
     }

@@ -119,6 +119,9 @@ host that is already running is not the client's subprocess, so it serves a loca
   returning `None`, which closes the connection. A granted connection receives
   `CLAPHAM-LOCAL/1 OK` and a newline, then carries MCP as `Server::serve_io` does, under a clone
   of the host's `Server` bound to the grant.
+- When a granted connection ends, the listener awaits `Grantor::detached` with its `Attachment`
+  and grant, then closes its side. This includes a failed greeting reply and listener shutdown
+  during MCP initialisation. `LocalListener::serve` waits for every such call to finish.
 - Connections awaiting a greeting or grant are bounded, 16 by default; one beyond the bound is
   closed on accept. The greeting deadline is five seconds by default and runs on Tokio's timer
   or a host's deadline future.
@@ -126,9 +129,11 @@ host that is already running is not the client's subprocess, so it serves a loca
 `McpBackend::local` refuses as `local_unavailable` when the endpoint is missing or malformed or
 the host does not accept connections, and as `mcp_unauthenticated` when the host closes the
 attachment. `McpBackend::local_with` attaches over a connection its `McpConfig` configures, whose
-deadlines run on `McpConfig::clock`. `bridge` copies standard input to the attachment and the
-attachment to standard output; end of input half-closes the attachment, and the bridge returns
-when the host closes it.
+deadlines run on `McpConfig::clock`. Closing a local backend or a `RemoteCli` waits for the host
+to close the attachment after the grantor has heard it detach. A transport failure or the
+operation deadline can end that wait early. `bridge` copies standard input to the attachment
+and the attachment to standard output. End of input half-closes the attachment, and the
+bridge returns when the host closes it.
 
 ## Remote connections
 
@@ -140,7 +145,9 @@ configuration's connection registry or ordinary trusted composition.
 
 Bindings pin definitions, aliases and credential-scope revisions. Tool-list notifications and
 failed refreshes invalidate stale bindings. Deadlines run on `McpConfig::clock`. Call deadlines,
-lost replies and disconnects preserve uncertainty. Redirects, automatic replay and session reinitialisation remain disabled
+lost replies and disconnects preserve uncertainty. `McpConnection::close` resolves once the
+transport has closed: a stream transport that has not failed closes its output and has closed
+when the server closes its own, or at the connection's operation deadline. Redirects, automatic replay and session reinitialisation remain disabled
 by the bounded client. Scope changes require a new authenticated connection/binding.
 
 See [the client library](../crates/clapham-mcp-client/README.md),
@@ -202,4 +209,6 @@ rmcp source paths are relative to the rmcp 3.11.0 crate root.
 | The serve loop runs each incoming notification's handler in its own task, so handlers are not ordered with one another or with the response. A notification that carries a subscription id goes to that subscription's channel instead of a handler. | `src/service.rs` (the serve loop's `JsonRpcMessage::Notification` arm, `spawn_service_task`, `Peer::subscription_sender`) |
 | The stateless server answers a client notification `202 Accepted` and drops it without calling the handler. | `src/transport/streamable_http_server/tower.rs` (`ClientJsonRpcMessage::Notification` in the stateless path of `handle_post`) |
 | `ResourceTemplate::uri_template` and `ReadResourceRequestParams::uri` are strings. rmcp serialises a template and passes a read URI to `ServerHandler::read_resource` unchanged, without expanding or validating either. | `src/model/resource.rs` (`ResourceTemplate`), `src/model.rs` (`ReadResourceRequestParams`), `src/handler/server.rs` (`ServerHandler::read_resource`) |
+| The client passes its cancellation token to the serve loop. `RunningService::waiting` joins that loop, which awaits `Transport::close` before it ends. | `src/service/client.rs` (`serve_client_with_lifecycle_and_ct`), `src/service.rs` (`RunningService::waiting`, `serve_inner`) |
+| Server initialisation waits for a client message before returning a running service. | `src/service/server.rs` (`serve_server_with_ct_inner`) |
 | Custom requests reach `ServerHandler::on_custom_request`. The serve loop runs each request's handler in its own task, so a custom request is answered while a `tools/call` is held, including on the same stdio connection. | `src/handler/server.rs`, `src/service.rs` (the serve loop's `JsonRpcMessage::Request` arm) |

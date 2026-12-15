@@ -159,7 +159,7 @@ impl FrontEnd for ProcessFrontEnd {
                     }
                     .map_err(|error| Failure::new(error.to_string()))?;
                     let observation = bound(&connection, case, &fixture.bounds).await;
-                    connection.close();
+                    connection.close().await;
                     // Drop every binding/connection before awaiting EOF-based host shutdown.
                     drop(connection);
                     observation?

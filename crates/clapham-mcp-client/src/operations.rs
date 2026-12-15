@@ -36,7 +36,7 @@ impl McpConnection {
 
     /// Whether the server declared the resolve extension in `server/discover`.
     pub fn resolves(&self) -> bool {
-        self.0.service.peer().peer_info().is_some_and(|info| {
+        self.0.peer.peer_info().is_some_and(|info| {
             info.capabilities
                 .extensions
                 .as_ref()
@@ -132,8 +132,7 @@ impl McpConnection {
                     ClientRequest::CustomRequest(CustomRequest::new(method, Some(params)));
                 let response = self
                     .0
-                    .service
-                    .peer()
+                    .peer
                     .send_request(request)
                     .await
                     .map_err(McpError::from_service)?;

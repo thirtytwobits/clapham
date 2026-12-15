@@ -32,15 +32,15 @@ struct Entry {
 /// Acknowledgement paces a call's records, so the record a call awaits is outside the
 /// connection's lifetime notification and byte budgets. A record that arrives while the
 /// call holds another is counted.
-#[derive(Default)]
-pub(crate) struct Routes(Mutex<HashMap<String, Entry>>);
+#[derive(Clone, Default)]
+pub(crate) struct Routes(Arc<Mutex<HashMap<String, Entry>>>);
 
 /// A call's records, routed until the call ends.
 pub(crate) struct Route {
     pub token: String,
     pub records: mpsc::UnboundedReceiver<(u64, Value)>,
     pending: Arc<AtomicBool>,
-    routes: Arc<Routes>,
+    routes: Routes,
 }
 impl Route {
     /// Release the record in hand before acknowledging it, so the next is admitted.
@@ -70,7 +70,7 @@ fn record_token(message: &ServerJsonRpcMessage) -> Option<&str> {
 }
 
 impl Routes {
-    pub fn open(self: &Arc<Self>) -> Route {
+    pub fn open(&self) -> Route {
         let token = uuid::Uuid::new_v4().to_string();
         let (sender, records) = mpsc::unbounded_channel();
         let pending = Arc::new(AtomicBool::new(false));

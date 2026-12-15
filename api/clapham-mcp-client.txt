@@ -168,7 +168,7 @@ pub struct clapham_mcp_client::McpConnection(_)
 impl clapham_mcp_client::McpConnection
 pub async fn clapham_mcp_client::McpConnection::call_tool(&self, &str, rmcp::model::JsonObject, rmcp::model::JsonObject, clapham::call::RecordSink) -> core::result::Result<clapham::call::Outcome, clapham::refusal::Refusal>
 impl clapham_mcp_client::McpConnection
-pub fn clapham_mcp_client::McpConnection::close(&self)
+pub async fn clapham_mcp_client::McpConnection::close(&self)
 pub fn clapham_mcp_client::McpConnection::credential_scope_revision(&self) -> &str
 pub async fn clapham_mcp_client::McpConnection::discover(&self) -> core::result::Result<clapham_mcp_client::McpCatalogue, clapham_mcp_client::McpError>
 pub fn clapham_mcp_client::McpConnection::server_id(&self) -> &str

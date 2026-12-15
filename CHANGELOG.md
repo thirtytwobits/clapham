@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- `McpConnection::close` is async. Use `connection.close().await` to wait for transport closure.
+  A stream closes its output and waits for the server to close its own unless the transport
+  fails or the operation deadline expires.
+
+### Added
+
+- A local listener awaits `Grantor::detached` once per granted connection before closing its
+  side. `LocalListener::serve` waits for every call to finish.
+- `Backend::close` and `RemoteCli::close` wait for the host to close a local attachment unless
+  the transport fails or the operation deadline expires.
+
 ## 0.11.0
 
 ### Added
