@@ -5,14 +5,17 @@ configuration model and use the same composition and validation path.
 
 ## Typed operations
 
-This complete Rust example defines and composes a query:
+This complete Rust example defines and composes a query, then calls it under two grants:
 
 ```rust
 use clapham::{
-    Bounds, Call, Configuration, Contribution, Effect, Exposure, TypedOperation,
+    Bounds, Call, Configuration, Contribution, Effect, Exposure, OAuthContext, TypedOperation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+const ISSUER: &str = "https://identity.example.com";
+const AUDIENCE: &str = "https://lists.example.com";
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -26,16 +29,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?.require_scope("lists:read");
     let lists = Contribution::new("lists")
         .typed_operation(count.clone(), |_: Call, _: CountInput| async { Ok(2) });
-    let set = Configuration::new(
-        "https://identity.example.com",
-        "https://lists.example.com",
-    )
+    let set = Configuration::new(ISSUER, AUDIENCE)
         .provider("lists", lists)
         .expose(Exposure::typed("lists", &count))
         .compose(Bounds::default())?;
-    assert!(set.get("lists.count").is_some());
+
+    // The host verifies each caller's grant. The runner checks its scopes on every call.
+    let reader = OAuthContext::from_verified(ISSUER, AUDIENCE, "reader", ["lists:read"]);
+    let guest = OAuthContext::from_verified(ISSUER, AUDIENCE, "guest", ["items:tick"]);
+    let counted = futures_executor::block_on(count.call(&set, reader, CountInput {}))?;
+    let refused = futures_executor::block_on(count.call(&set, guest, CountInput {})).unwrap_err();
+    println!("reader: {counted}");
+    println!("guest: {} ({:?})", refused.code, refused.evidence);
+    assert_eq!(counted, 2);
+    assert_eq!(refused.code, "insufficient_scope");
     Ok(())
 }
+```
+
+The example needs `schemars`, `serde` with its `derive` feature and `futures-executor`. It
+prints the reader's result and the guest's refusal:
+
+```console
+reader: 2
+guest: insufficient_scope (NotDispatched)
 ```
 
 The [typed executable](../examples/typed/src/main.rs) adds OAuth introspection, MCP/operation
@@ -146,7 +163,9 @@ listener
 ```
 
 The command the agent's client launches is `clapham_cli::bridge(path, name)`; the application's
-own CLI connects with `McpBackend::local(path, name)`. The endpoint file's token proves that the
+own CLI connects with `McpBackend::local(path, name)`. The
+[local executable](../examples/local/README.md) is a complete host of this form, with its CLI
+and bridge. The endpoint file's token proves that the
 caller can read the user's data directory. It does not show whether a person or an agent is
 calling: the grantor decides what authority a name earns, and may wait on a confirmation in
 the host's window before granting it. See [the local attachment](mcp.md#local-attachment).

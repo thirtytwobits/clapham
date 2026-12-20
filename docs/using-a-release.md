@@ -4,13 +4,11 @@ Clapham is under development.
 
 The core operation model has no MCP dependency. Add `clapham-cli` for generated command lines,
 `clapham-mcp-server` for MCP and `clapham-mcp-client` for remote contributions.
-MCP transport features are `stdio` and `http`; both are enabled by default.
+The MCP server's transport features are `stdio`, `http` and `local`; all are enabled by default.
 
 Use `clapham-conformance` as a development dependency to compare fresh application fixtures
 through selected adapters. See [conformance](conformance.md), [composition](composing.md) and
 [contributing](../CONTRIBUTING.md).
-
-<!-- newsletter:begin consuming · maintained in thirtytwobits/london -->
 
 ## Taking a release
 
@@ -26,8 +24,3 @@ same tag, and commit `Cargo.lock`. The libraries need Rust 1.95 or later.
 
 `SHA256SUMS` lists the files attached to a release. Check a download with
 `sha256sum --check --ignore-missing SHA256SUMS`.
-
-[`london.toml`](https://github.com/thirtytwobits/london/blob/main/london.toml) names the release
-of each piece that the London Project's examples build against.
-
-<!-- newsletter:end consuming -->

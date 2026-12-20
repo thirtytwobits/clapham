@@ -1,6 +1,7 @@
 # MCP
 
-Clapham's MCP adapters use rmcp 3.11.0 and MCP 2026-07-28. All library crates require Rust 1.95.
+Clapham's MCP adapters use MCP 2026-07-28 and require rmcp 3.11 or a later 3.x release.
+`Cargo.lock` records rmcp 3.16.0, the release the gates run against. All library crates require Rust 1.95.
 The core operation model has no rmcp dependency.
 
 ## Server
@@ -177,7 +178,7 @@ shape, so it cannot be registered beside a template of that path alone.
 Clapham's MCP design relies on these facts. The
 [server fact tests](../crates/clapham-mcp-server/src/rmcp_facts.rs) and
 [client fact tests](../crates/clapham-mcp-client/tests/rmcp_facts.rs) pin each rmcp row.
-rmcp source paths are relative to the rmcp 3.11.0 crate root.
+rmcp source paths are relative to the rmcp 3.16.0 crate root.
 
 ### MCP 2026-07-28
 
@@ -199,7 +200,7 @@ rmcp source paths are relative to the rmcp 3.11.0 crate root.
 | A result's `_meta` may carry `io.modelcontextprotocol/serverInfo`, an `Implementation` with a required `name` and `version`; `server/discover` should include it. The value is self-reported and intended for display, logging and debugging; clients should not change their behaviour or make security decisions on it. | [`ResultMetaObject`](https://modelcontextprotocol.io/specification/2026-07-28/schema#resultmetaobject-iomodelcontextprotocolserverinfo), [`Implementation`](https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation), [Discover](https://modelcontextprotocol.io/specification/2026-07-28/server/discover) |
 | SEP-2998, partial tool results, was closed on 22 September 2026 without acceptance; new SEPs require a Working Group. | [modelcontextprotocol#2998](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2998) |
 
-### rmcp 3.11.0
+### rmcp 3.16.0
 
 | Fact | Source |
 |---|---|

@@ -5,8 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version = "1.95"
-description = "The lists-and-items contribution and front-end conformance harness."
+description = "A differential conformance harness for operations served through Clapham's front ends, with a lists-and-items fixture."
 readme = "README.md"
+keywords.workspace = true
+categories = ["development-tools::testing"]
 
 [[bin]]
 name = "clapham-cli-fixture"

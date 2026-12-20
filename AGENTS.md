@@ -4,15 +4,15 @@ Every section is a hard constraint.
 
 ## Independence and vocabulary
 
-Clapham depends on no other London Project piece. Nothing under `crates/` names an
-application, a product or another piece's internals. Fixtures use lists and items.
+Clapham depends on no project that consumes it. Nothing under `crates/` names an
+application, a product or a consumer's internals. Fixtures use lists and items.
 
 ## Build and compatibility
 
 Rust builds with Cargo alone. Do not introduce another build system or a Node dependency
 into a Rust build. The gate toolchain is Rust 1.99.0.
 
-The core, CLI and MCP crates keep Rust 1.95, the minimum the London Project sets. Keep the
+The core, CLI and MCP crates keep Rust 1.95 as their minimum. Keep the
 dependency boundary policy in `tools/xtask` explicit; normal, development, build, optional and target-specific dependencies obey it alike.
 
 ## Public contracts
@@ -41,7 +41,7 @@ tests, documentation and configuration together; do not leave compatibility debr
 ## MCP claims
 
 A statement about what MCP or rmcp can do cites the specification page for the revision
-Clapham pins and, for rmcp, the source path in the pinned release. Recall is not a source.
+Clapham pins and, for rmcp, the source path in the release `Cargo.lock` records. Recall is not a source.
 A design that rests on an MCP limitation names the clause that imposes it. `docs/mcp.md`
 records the facts Clapham relies on; a change that depends on another fact adds it there
 with its source.
@@ -51,8 +51,6 @@ with its source.
 Run `cargo xtask check`, `cargo xtask boundaries` and `cargo xtask api` before handing off
 a change. Keep the core and MCP minimum-version checks in CI passing. A changed public
 API requires regenerated snapshots in the same change.
-
-<!-- newsletter:begin shared · maintained in thirtytwobits/london -->
 
 ## Prefer Python over Shell Scripts
 
@@ -249,5 +247,3 @@ Do not enumerate actual options as an "example" for something that is meant to b
 This pollutes a higher-level API with knowledge of identifiers that may or may not be valid or remain valid.
 
 > ✅ // Provide one of the backend implementations. See [documentation link] for supported values.
-
-<!-- newsletter:end shared -->

@@ -52,7 +52,7 @@ Check the minimum supported Rust versions with the committed lockfile:
 cargo +1.95.0 check --locked -p clapham -p clapham-cli
 cargo +1.95.0 test --locked -p clapham -p clapham-cli
 cargo +1.95.0 test --locked -p clapham --features serde_json/preserve_order revision_
-cargo +1.95.0 test --locked -p clapham-mcp-server -p clapham-mcp-client -p clapham-conformance -p clapham-lists -p clapham-typed --all-features
+cargo +1.95.0 test --locked -p clapham-mcp-server -p clapham-mcp-client -p clapham-conformance -p clapham-lists -p clapham-typed -p clapham-local --all-features
 cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features
 cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features --features stdio
 cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features --features http

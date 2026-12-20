@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::{Result, capture, cargo};
 
 // A member may depend only on the workspace members named here. External
-// dependencies remain available except for the other London pieces below.
+// dependencies remain available except for the projects that consume Clapham, named below.
 const POLICIES: &[(&str, &str, &[&str])] = &[
     ("clapham", "crates/clapham", &[]),
     // The CLI's daemon mode is Clapham's MCP client.
@@ -47,6 +47,11 @@ const POLICIES: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "clapham-local",
+        "examples/local",
+        &["clapham", "clapham-cli", "clapham-mcp-server"],
+    ),
+    (
         "clapham-typed",
         "examples/typed",
         &["clapham", "clapham-cli", "clapham-mcp-server"],
@@ -82,7 +87,7 @@ struct Dependency {
     rename: Option<String>,
 }
 
-// Audited against rmcp 3.11.0's Cargo.toml feature graph. `default` and `skills-fs` forward
+// Audited against rmcp 3.16.0's Cargo.toml feature graph. `default` and `skills-fs` forward
 // `server`; `tower` and `auth` do not enable any server feature. Re-audit on a bump.
 // These enable server code, either directly or through a workspace feature.
 const RMCP_SERVER_FEATURES: &[&str] = &[
@@ -183,7 +188,7 @@ fn validate(metadata: &Metadata) -> std::result::Result<(), Vec<String>> {
                 .any(|prefix| dependency.name.starts_with(prefix))
             {
                 errors.push(format!(
-                    "{}: forbidden dependency {} (another London piece)",
+                    "{}: forbidden dependency {} (a project that consumes Clapham)",
                     package.name, dependency.name
                 ));
             } else if members.contains(dependency.name.as_str())

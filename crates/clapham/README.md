@@ -5,14 +5,18 @@ OAuth authority, resource policies, validation, refusals and ordered records. Re
 
 ## Quickstart
 
-Define and compose a typed query. Schemas and wire conversion are generated from Rust types.
+Define and compose a typed query, then call it under two grants. Schemas and wire conversion
+are generated from Rust types.
 
 ```rust
 use clapham::{
-    Bounds, Call, Configuration, Contribution, Effect, Exposure, TypedOperation,
+    Bounds, Call, Configuration, Contribution, Effect, Exposure, OAuthContext, TypedOperation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+const ISSUER: &str = "https://identity.example.com";
+const AUDIENCE: &str = "https://lists.example.com";
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -26,20 +30,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?.require_scope("lists:read");
     let lists = Contribution::new("lists")
         .typed_operation(count.clone(), |_: Call, _: CountInput| async { Ok(2) });
-    let set = Configuration::new(
-        "https://identity.example.com",
-        "https://lists.example.com",
-    )
+    let set = Configuration::new(ISSUER, AUDIENCE)
         .provider("lists", lists)
         .expose(Exposure::typed("lists", &count))
         .compose(Bounds::default())?;
-    assert!(set.get("lists.count").is_some());
+
+    // The host verifies each caller's grant. The runner checks its scopes on every call.
+    let reader = OAuthContext::from_verified(ISSUER, AUDIENCE, "reader", ["lists:read"]);
+    let guest = OAuthContext::from_verified(ISSUER, AUDIENCE, "guest", ["items:tick"]);
+    let counted = futures_executor::block_on(count.call(&set, reader, CountInput {}))?;
+    let refused = futures_executor::block_on(count.call(&set, guest, CountInput {})).unwrap_err();
+    println!("reader: {counted}");
+    println!("guest: {} ({:?})", refused.code, refused.evidence);
+    assert_eq!(counted, 2);
+    assert_eq!(refused.code, "insufficient_scope");
     Ok(())
 }
 ```
 
-The [typed executable](../../examples/typed/src/main.rs) serves this query through authenticated
-MCP, and supplies its generated CLI. It uses `clapham-cli`,
+The example needs `schemars`, `serde` with its `derive` feature and `futures-executor`. It
+prints the reader's result and the guest's refusal:
+
+```console
+reader: 2
+guest: insufficient_scope (NotDispatched)
+```
+
+The [local executable](../../examples/local/README.md) is a running host that serves two
+operations to its generated CLI and to an MCP client. It needs no authorisation server: the
+host grants each local attachment its authority. Start the host in one terminal and call it
+from another:
+
+```console
+cargo run -p clapham-local -- serve
+cargo run -p clapham-local -- lists get tasks
+cargo run -p clapham-local -- items tick tasks a
+```
+
+The [typed executable](../../examples/typed/src/main.rs) serves the Quickstart's query through
+OAuth-authenticated MCP over HTTP, and supplies its generated CLI. It uses `clapham-cli`,
 `clapham-mcp-server`, `serde`, `schemars`, Tokio and axum. With an OAuth authorisation server
 configured as described in the [application guide](../../docs/composing.md), start the server
 and call the generated command:

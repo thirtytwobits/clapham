@@ -7,6 +7,7 @@ version = "0.12.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/thirtytwobits/clapham"
+keywords = ["mcp", "cli", "oauth", "agents", "tools"]
 
 [workspace.dependencies]
 clapham = { version = "0.12.0", path = "crates/clapham" }
