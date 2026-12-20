@@ -5,8 +5,6 @@ A release is an annotated v<VERSION> tag on main. `release.json` records the ver
 piece's own steps; `CHANGELOG.md` holds the next release under `## Unreleased` and each release
 under `## VERSION`. The push to main builds the release files once; the tag workflow attaches
 that build's files to a draft release and builds nothing.
-
-The newsletter sends this file from thirtytwobits/london; change it there.
 """
 
 from __future__ import annotations

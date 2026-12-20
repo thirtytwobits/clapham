@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `clapham-mcp-server` and `clapham-mcp-client` require rmcp 3.11 or a later 3.x release in
+  place of exactly 3.11.0, so they resolve beside a crate that requires a later rmcp 3.x.
+  The gates run against rmcp 3.16.0.
+
+### Documentation
+
+- The local example is a running host that serves its generated CLI and an MCP bridge through
+  a local attachment, without an authorisation server.
+- The Quickstart calls its operation under two grants and prints the result and the refusal.
+- The README states Clapham's purpose.
+
 ## 0.12.0
 
 ### Breaking

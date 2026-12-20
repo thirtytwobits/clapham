@@ -84,7 +84,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.95.0 --profile minimal
-      - run: cargo +1.95.0 test --locked -p clapham-mcp-server -p clapham-mcp-client -p clapham-conformance -p clapham-lists -p clapham-typed --all-features
+      - run: cargo +1.95.0 test --locked -p clapham-mcp-server -p clapham-mcp-client -p clapham-conformance -p clapham-lists -p clapham-typed -p clapham-local --all-features
       - run: cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features
       - run: cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features --features stdio
       - run: cargo +1.95.0 check --locked -p clapham-mcp-server -p clapham-mcp-client --no-default-features --features http
